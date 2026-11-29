@@ -1,5 +1,5 @@
-# 시계: 30분마다 daily.yml 을 부른다. GitHub 시간 예약(cron)이 붐비는 시간대에 몇 시간씩 건너뛰어(2026-11-26: 하루 2~3번만 돎)
-# 예약 대신 이 작업이 5시간 40분 동안 깨어 있으며 직접 부르고, 끝날 때 자기 자신을 다시 부른다(대시보드 cloud-data 와 같은 방식).
+# 시계: 매시 05분·35분(한국 시각)에 daily.yml 을 부른다. GitHub 시간 예약(cron)이 붐비는 시간대에 몇 시간씩 건너뛰어(2026-11-26: 하루 2~3번만 돎)
+# 예약 대신 이 작업이 5시간 20분 동안 깨어 있으며 직접 부르고, 끝나기 전에 자기 자신을 다시 부른다(대시보드 cloud-data 와 같은 방식).
 # 사슬이 끊기면 아래 예약(4시간마다)이 다시 잇는다. 공개 저장소라 Actions 시간은 무료.
 name: tick
 
@@ -21,14 +21,20 @@ jobs:
       - name: 이미 도는 시계가 있으면 끝
         id: dup
         run: |
+          sleep 45      # 앞 시계가 나를 부르고 끝나는 시간을 기다린다(안 그러면 앞 시계를 '도는 중'으로 보고 그냥 끝나 사슬이 끊긴다)
           n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tick.yml --status in_progress --json databaseId -q "[.[] | select(.databaseId != ${{ github.run_id }})] | length")
           echo "다른 시계 $n 개"; echo "skip=$([ "$n" -gt 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
-      - name: 30분마다 daily 부르기
+      - name: 정해진 시각(매시 05분·35분, 한국 시각)에 daily 부르기
         if: steps.dup.outputs.skip == '0'
         run: |
-          started=$(date +%s)
-          while [ $(( $(date +%s) - started )) -lt $(( 340 * 60 )) ]; do
+          # 2026-11-29 고침: 예전엔 '부르고 30분 자기'를 340분 동안 돌아, 마지막 잠이 작업 제한(355분)을 넘겨
+          # 매번 '취소'로 끝나고 다음 시계를 못 불렀다 → 4시간 예약이 늦게 올 때까지 몇 시간씩 갱신이 비었다.
+          # 이제는 벽시계 05·35분에 맞춰 부르고, 다음 차례가 320분을 넘으면 그 전에 다음 시계를 부르고 끝낸다.
+          P=1800; OFF=300; end=$(( $(date +%s) + 320 * 60 ))
+          while :; do
+            now=$(date +%s); next=$(( now - (now - OFF) % P + P ))
+            [ "$next" -gt "$end" ] && break
+            sleep $(( next - now ))
             gh workflow run daily.yml -R "$GITHUB_REPOSITORY" --ref main && echo "$(TZ=Asia/Seoul date +%H:%M) daily 부름" || echo "부르기 실패"
-            sleep 1800
           done
-          gh workflow run tick.yml -R "$GITHUB_REPOSITORY" --ref main && echo "다음 시계를 부르고 끝"
+          gh workflow run tick.yml -R "$GITHUB_REPOSITORY" --ref main && echo "$(TZ=Asia/Seoul date +%H:%M) 다음 시계를 부르고 끝"
