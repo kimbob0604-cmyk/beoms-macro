@@ -4,7 +4,7 @@ import csv
 import io
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 
@@ -60,13 +60,54 @@ def cboe_pc(c):
     return sum(store.put(c, f'sent:{k}', [(d, v)], name=nm, grp='심리', unit='배', source='CBOE 일별 통계', freq='매일', use='타이밍', diff=1, dec=2) for k, (nm, v) in out.items())
 
 
+MULTPL = (('sp_ey', 's-p-500-earnings-yield', 'S&P500 이익수익률', '%'), ('sp_cape', 'shiller-pe', '실러 PER (CAPE)', '배'), ('sp_pe', 's-p-500-pe-ratio', 'S&P500 PER', '배'))
+
+
 def multpl(c):
-    n = 0
-    for key, page, name, unit in (('sp_ey', 's-p-500-earnings-yield', 'S&P500 이익수익률', '%'), ('sp_cape', 'shiller-pe', '실러 PER (CAPE)', '배'), ('sp_pe', 's-p-500-pe-ratio', 'S&P500 PER', '배')):
-        t = requests.get(f'https://www.multpl.com/{page}', headers=UA, timeout=40).text
-        m = re.search(r'Current[^:]*:\s*</b>\s*([\d.]+)', t)
-        if m:
-            n += store.put(c, f'val:{key}', [(date.today().isoformat(), float(m.group(1)))], name=name, grp='밸류에이션', unit=unit, source='multpl.com', freq='매일', use='비중', diff=1, dec=2)
+    """multpl.com 현재값. 사이트가 막히면(2026-11-24~ 접속 거부) 마지막으로 받은 값에 S&P500 가격 변화를 곱해 잇는다
+    (몇 주 사이 이익·10년 평균 이익은 거의 그대로라 PER·CAPE 는 가격에 비례, 이익수익률은 반비례). 받은 날 값은 blob 'multpl_anchor'."""
+    import json
+    spx = store.get(c, 'px:spx', (date.today() - timedelta(days=200)).isoformat())
+    n, got = 0, {}
+    try:
+        for key, page, name, unit in MULTPL:
+            t = requests.get(f'https://www.multpl.com/{page}', headers=UA, timeout=(15, 40)).text
+            m = re.search(r'Current[^:]*:\s*</b>\s*([\d.]+)', t)
+            if m:
+                got[key] = float(m.group(1))
+    except Exception as e:
+        err = e
+    else:
+        err = None
+    if got:
+        for key, page, name, unit in MULTPL:
+            if key in got:
+                n += store.put(c, f'val:{key}', [(date.today().isoformat(), got[key])], name=name, grp='밸류에이션', unit=unit, source='multpl.com', freq='매일', use='비중', diff=1, dec=2)
+        if spx:
+            c.execute('INSERT OR REPLACE INTO blob VALUES (?,?,?)', ('multpl_anchor', spx[-1][0], json.dumps({'px': spx[-1][1], **got})))
+        return n
+    # 막힘 → 마지막 받은 값 × 가격 변화
+    a = c.execute("SELECT date, json FROM blob WHERE key='multpl_anchor'").fetchone()
+    if a:
+        ad, A = a[0], json.loads(a[1])
+    else:              # 첫 막힘: DB 에 남은 마지막 multpl 값과 그날(또는 직전) S&P500
+        last = {k: c.execute('SELECT date, value FROM series WHERE key=? ORDER BY date DESC LIMIT 1', (f'val:{k}',)).fetchone() for k, *_ in MULTPL}
+        if not all(last.values()) or not spx:
+            raise err or RuntimeError('multpl 값 없음')
+        ad = min(v[0] for v in last.values())
+        px0 = [v for d, v in spx if d <= ad]
+        if not px0:
+            raise err or RuntimeError('S&P500 기준가 없음')
+        A = {'px': px0[-1], **{k: v[1] for k, v in last.items()}}
+        c.execute('INSERT OR REPLACE INTO blob VALUES (?,?,?)', ('multpl_anchor', ad, json.dumps(A)))
+    rows = [(d, v / A['px']) for d, v in spx if d > ad]
+    if not rows:
+        return 0
+    src = f'multpl.com 막힘 → {ad[5:]} 값 × S&P500 변화'
+    for key, page, name, unit in MULTPL:
+        if key in A:
+            f = (lambda r: A[key] / r) if key == 'sp_ey' else (lambda r: A[key] * r)
+            n += store.put(c, f'val:{key}', [(d, round(f(r), 2)) for d, r in rows], name=name, grp='밸류에이션', unit=unit, source=src, freq='매일', use='비중', diff=1, dec=2)
     return n
 
 
