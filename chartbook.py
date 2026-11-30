@@ -5,6 +5,7 @@
 더한 것:   50·200일선 대비 거리, 최근 1년 범위 중 위치(%), 그날 일어난 일(선 돌파·1년 최고/최저·평소보다 큰 움직임·조정 진입).
 
   python3 chartbook.py draw [--only spx,kospi] [--light]   # _chartbook/ 에 PNG + index.json (위클리·노션용은 --light)
+  python3 chartbook.py draw --light --weekly --until 2026-11-27   # 위클리용: 그 금요일까지, 그림 아래에 주간 변화(금→금) 막대 칸
   python3 chartbook.py text                                # 보낼 글만 찍는다(보내지 않음)
   python3 chartbook.py send [--all] [--preview]            # 텔레그램(MACRO_TG_*)으로 지금 보낸다
   python3 chartbook.py auto                                # run_daily.py 가 부른다
@@ -37,6 +38,7 @@ REC_FALLBACK = [('1990-07-01', '1991-03-31'), ('2001-03-01', '2001-11-30'), ('20
 SECT = [('XLK', '기술'), ('XLC', '커뮤니케이션'), ('XLY', '경기소비재'), ('XLF', '금융'), ('XLV', '헬스케어'), ('XLI', '산업재'),
         ('XLP', '필수소비재'), ('XLE', '에너지'), ('XLB', '소재'), ('XLU', '유틸리티'), ('XLRE', '부동산'), ('^GSPC', 'S&P500')]
 NETSCAPE, CHATGPT = '1995-08-09', '2022-11-30'
+WEEKS = 26          # --weekly 막대 칸에 보일 주 수 (2026-11-30 사용자: 주 단위로 끊어야 매주 변화량을 쌓아 볼 수 있다)
 
 DARK = dict(bg='#0d1117', fg='#e6edf3', muted='#8b949e', grid='#30363d', box='#161b22', main='#58a6ff', ma50='#3fb950', ma200='#ff7b72',
             corr='#388bfd', bear='#f85149', rec='#8b949e', a_sh=0.20, a_rec=0.22, c=['#58a6ff', '#ff7b72', '#3fb950', '#e3b341', '#d2a8ff'],
@@ -218,6 +220,13 @@ def stat(s, kind='pct'):
         ev.append((3 + min(abs(z), 5), f"하루 {'상승' if z > 0 else '하락'}이 평소의 {abs(z):.1f}배"))
     return {'date': d.strftime('%Y-%m-%d'), 'last': last, 'kind': kind, 'd1': ch(float(s.iloc[-2])), 'w1': ch(at(7)),
             'ytd': ch(float(ytd_base.iloc[-1])) if len(ytd_base) else None, 'vs50': vs(m50), 'vs200': vs(m200), 'pos': pos, 'z': z, 'events': ev}
+
+
+def weekly(s, kind='pct'):
+    """금요일 종가 → 금요일 종가 변화(pct: %, bp: 차이×100). 마지막 칸이 금요일 전이면 그 주 마지막 날까지(진행 중)"""
+    w = s.dropna().resample('W-FRI').last().dropna()
+    ch = w.diff() * 100 if kind == 'bp' else w.pct_change() * 100
+    return ch.dropna()
 
 
 # ---------- 그림 ----------
@@ -562,7 +571,45 @@ def extras(ch, P, s, st):
     return lines, ev
 
 
-def build(P, T, ids=None, save=True):
+def week_panel(fig, ax, s, T, kind='pct', name='', n=WEEKS):
+    """위 그림을 위로 줄이고, 아래에 최근 n주 주간 변화 막대를 붙인다. 마지막(이번 주) 막대에 값을 적는다"""
+    lo, hi = 0.085, 0.865
+    nlo = 0.335
+    k = (hi - nlo) / (hi - lo)
+    old = [(a, a.get_position()) for a in fig.axes]      # 쌍축(twinx)은 위치를 같이 쓰므로 원래 위치로 한 번씩만
+    for a, p in old:
+        a.set_position([p.x0, nlo + (p.y0 - lo) * k, p.width, p.height * k])
+    p = ax.get_position()
+    wx = fig.add_axes([p.x0, 0.085, p.width, 0.17])
+    style(wx, T)
+    wx.grid(True, axis='y', ls=':', color=T['grid'], lw=0.8)
+    wx.grid(False, axis='x')
+    w = weekly(s, kind).iloc[-n:]
+    x = np.arange(len(w))
+    cols = [T['up'] if v >= 0 else T['down'] for v in w.values]
+    bars = wx.bar(x, w.values, color=cols, width=0.72, alpha=0.55)
+    bars[-1].set_alpha(1.0)
+    bars[-1].set_edgecolor(T['fg'])
+    bars[-1].set_linewidth(1.2)
+    wx.axhline(0, color=T['muted'], lw=0.8)
+    u = 'bp' if kind == 'bp' else '%'
+    last = float(w.iloc[-1])
+    span = float(np.nanmax(np.abs(w.values))) or 1
+    wx.set_ylim(-span * 1.35, span * 1.35)
+    wx.text(x[-1] - 0.6, last + (span * 0.12 if last >= 0 else -span * 0.12), sp(last, u, 0 if u == 'bp' else 1).replace('−', '-'),
+            ha='right', va='bottom' if last >= 0 else 'top', color=T['fg'], fontsize=10.5, fontweight='bold')
+    step = max(1, len(w) // 9)
+    idx = list(range(len(w) - 1, -1, -step))[::-1]
+    wx.set_xticks(idx)
+    wx.set_xticklabels([f'{d.month}/{d.day}' for d in w.index[idx]], fontsize=9, color=T['fg'])
+    wx.set_xlim(-0.6, len(w) - 0.4)
+    up = int((w.iloc[-4:] > 0).sum())
+    wx.text(0.003, 1.04, f"{name + ' ' if name else ''}주간 변화(금→금, 최근 {len(w)}주) · 이번 주 {sp(last, u, 0 if u == 'bp' else 1)} · 최근 4주 중 {up}주 상승".replace('−', '-'),
+            transform=wx.transAxes, fontsize=10, color=T['fg'], va='bottom')
+    return wx
+
+
+def build(P, T, ids=None, save=True, weeks=False):
     """그리고 계산. 반환: [{id, file, title, stat, lines, events}]"""
     import matplotlib
     matplotlib.use('Agg')
@@ -583,6 +630,12 @@ def build(P, T, ids=None, save=True):
         try:
             fig, ax, s = DRAW[ch['kind']](ch, P, T, ctx)
             st = stat(s, ch.get('stat_kind', 'pct'))
+            if ch['kind'] not in ('sectors', 'path'):
+                wk = weekly(s, st['kind'])
+                st['weeks'] = [[d.strftime('%Y-%m-%d'), round(float(v), 3)] for d, v in wk.iloc[-52:].items()]   # 위클리: 주간 변화 중심(1년치 → 평소 크기 비교)
+                if weeks and ax is not None:
+                    nm = ch.get('stat_name') or ch.get('main') or ch.get('name') or (ch['lines'][0][0] if ch.get('lines') else '')
+                    week_panel(fig, ax, s, T, st['kind'], nm)
             lines, ev = extras(ch, P, s, st)
             lines = ctx['extra'].get(ch['id'], []) + lines
             if ch['kind'] not in ('sectors', 'path'):
@@ -767,6 +820,8 @@ def main():
     ap.add_argument('cmd', choices=['draw', 'text', 'send', 'auto'])
     ap.add_argument('--only', help='예: spx,kospi')
     ap.add_argument('--light', action='store_true', help='밝은 바탕(위클리·노션용)')
+    ap.add_argument('--weekly', action='store_true', help='그림 아래에 주간 변화(금→금) 막대 칸(위클리용)')
+    ap.add_argument('--until', help='이 날(YYYY-MM-DD)까지의 시세로만 그림(위클리: 그 주 금요일)')
     ap.add_argument('--all', action='store_true', help='전부 보낸다(주말처럼)')
     ap.add_argument('--preview', action='store_true', help='[미리보기] 표시, 보낸 기록은 남기지 않음')
     a = ap.parse_args()
@@ -774,7 +829,9 @@ def main():
         return auto()
     if a.cmd == 'draw':
         P = load([t for ch in CHARTS for t in ch['need']])
-        res = build(P, LIGHT if a.light else DARK, set(a.only.split(',')) if a.only else None)
+        if a.until:
+            P = {k: v[v.index <= pd.Timestamp(a.until)] for k, v in P.items()}
+        res = build(P, LIGHT if a.light else DARK, set(a.only.split(',')) if a.only else None, weeks=a.weekly)
         for r in res:
             print(f"{Path(r['file']).name:22s} {SHORT[r['id']]}: {summary(r)}" + (f"  ← {', '.join(t for _, t in r['stat']['events'])}" if r['stat']['events'] else ''))
         print(f'{OUT}: {len(res)}장')
