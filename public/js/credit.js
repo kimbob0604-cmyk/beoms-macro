@@ -46,6 +46,33 @@
   };
   drawNames();
 
+  // GPU 임대가격 (2026-11-30 사용자: 매일 변화를 보고 싶다)
+  (function gpu() {
+    const G = D.gpu;
+    if (!G || !G.rows?.length) { $('gpu').style.display = 'none'; return; }
+    const R = Object.fromEntries(G.rows.map(x => [x.k, x]));
+    const h = R.h100, dl = (a, b) => a == null || b == null || a === b ? '' : ` <span class="small ${a > b ? 'up' : 'down'}">${pm((a / b - 1) * 100, 1)}</span>`;
+    const dn = (a, b) => a == null || b == null || a === b ? '' : ` <span class="small muted">(${a > b ? '+' : '−'}${Math.abs(a - b)})</span>`;
+    const usd = v => v == null ? '–' : `$${num(v, v < 1 ? 3 : 2)}`;
+    const rows = G.rows.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="b">${usd(x.wk)}${dl(x.day, x.day_p)}</td><td>${MU.chg(x.w1, false, 1)}</td><td>${MU.chg(x.w4, false, 1)}</td><td>${MU.chg(x.w13, false, 1)}</td><td>${MU.chg(x.y1, false, 1)}</td>
+      <td>${MU.spark(x.spark)}</td><td>${x.prov ?? '–'}곳</td><td>${usd(x.vast)}${dl(x.vast, x.vast_p)}</td><td>${x.free ?? '–'}${dn(x.free, x.free_p)}</td><td>${usd(x.rp)}${dl(x.rp, x.rp_p)}${x.rp_chg ? ` <span class="small muted">${esc(MU.md(x.rp_chg))} 변경</span>` : ''}</td></tr>`).join('');
+    const up = G.rows.filter(x => x.w4 != null && x.w4 > 0).length;
+    const heavy = ['h100', 'h200', 'b200', 'b300'].map(k => R[k]).filter(Boolean);
+    $('gpu').innerHTML = `<h2>GPU 임대가격 ${use('섹터')} ${asof(h?.day_date || h?.wk_date)}</h2>
+      <p class="sub">GPU 1장을 1시간 빌리는 값(달러). 오르면 AI 연산 수요가 공급보다 빠르다는 뜻 — 네오클라우드(코어위브 등) 매출과 GPU 담보대출의 담보가치가 같이 받쳐진다. 내리면 그 반대.</p>
+      <div class="stat"><div><span>H100 클라우드 중앙값</span><b>${usd(h?.wk)}</b> <span>1년 전 대비 ${pm(h?.y1, 1)}</span></div>
+        <div><span>B200 클라우드 중앙값</span><b>${usd(R.b200?.wk)}</b> <span>4주 ${pm(R.b200?.w4, 1)}</span></div>
+        <div><span>H100 장터 빈 GPU (Vast.ai)</span><b>${h?.free ?? '–'}장</b> <span>장터 호가 ${usd(h?.vast)}</span></div></div>
+      <div class="ch"></div>
+      <div class="read">지금 읽으면 — H100 은 클라우드 ${h?.prov ?? '–'}곳 중앙값 <b>${usd(h?.wk)}</b>로 1년 범위(${usd(h?.lo)}~${usd(h?.hi)})의 ${h && h.hi > h.lo ? `<b>${num((h.wk - h.lo) / (h.hi - h.lo) * 100, 0)}%</b> 자리` : '–'}다.
+        ${G.rows.length}개 모델 중 ${up}개가 4주 전보다 비싸다. 최신 칩(${heavy.map(x => `${esc(x.name)} 13주 ${pm(x.w13, 0)}`).join(', ')})${heavy.every(x => x.w13 > 0) ? '이 모두 올라 <b>최상위 GPU 수요가 공급을 앞서는 중</b>' : '의 방향이 엇갈린다'}.</div>
+      <div class="scroll-x"><table class="tbl"><thead><tr><th>모델</th><th>클라우드 중앙값</th><th>1주</th><th>4주</th><th>13주</th><th>1년</th><th>1년 추이</th><th>낸 곳</th><th>장터 호가</th><th>장터 빈 GPU</th><th>RunPod 게시가</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="note">클라우드 중앙값 = <a class="lnk" href="https://getdeploying.com/dataset/gpu-prices" target="_blank" rel="noopener">GetDeploying</a>이 모은 클라우드 약 100곳의 온디맨드 가격(1장·1시간) 주간 중앙값(CC BY 4.0). 이번 주 값은 매일 다시 계산돼 바뀌고, 옆 작은 숫자가 전날 대비다.
+        장터 = Vast.ai 에서 지금 빌릴 수 있는 검증 매물(최대 64건)의 1장당 중앙값과 빈 GPU 수 — 빈 수가 줄면 그만큼 빌려 갔다는 뜻. RunPod 게시가는 가격표라 바뀐 날이 곧 인상·인하다. 장터·게시가 이력은 2026-11-30부터 쌓는다.</p>`;
+    const col = { h100: 'var(--c1)', h200: 'var(--c3)', b200: 'var(--c6)', b300: 'var(--c4)', a100: 'var(--c5)', rtx5090: 'var(--c2)' };
+    MChart.line($('gpu').querySelector('.ch'), { series: Object.entries(G.series).map(([k, o]) => ser(o, R[k]?.name || k, { color: col[k] })), dec: 2, height: 250 });
+  })();
+
   // 등급별 스프레드
   const g = Object.fromEntries(D.grades.map(r => [r.k, r]));
   const gap = g['fred:ccc_oas'].last - g['fred:bb_oas'].last;

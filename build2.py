@@ -223,5 +223,47 @@ def build(S, M, dump, now, regime):
     dump('credit.json', {'built': now, 'stress': {'last': r(st.iloc[-1], 0), 'date': st.index[-1], 'prev20': r(st.iloc[-21], 0) if len(st) > 21 else None, 'series': tail(st, 600, 1), 'parts': parts['stress']},
                          'names': names, 'grades': [row(x, 2) for x in ('fred:ccc_oas', 'fred:b_oas', 'fred:bb_oas', 'fred:bbb_oas', 'fred:hy_oas')],
                          'series': {'ccc': tail(S['fred:ccc_oas'], 750), 'hy': tail(S['fred:hy_oas'], 750), 'bizd': tail(S['px:bizd'], 500), 'bkln': tail(S['px:bkln'], 500), 'smh': tail(S['px:smh'], 500), 'orcl': tail(S['px:orcl'], 500), 'crwv': tail(S['px:crwv'], 500)},
-                         'etf': [row(x, 2, 60, True) for x in ('px:bizd', 'px:bkln', 'px:hyg')]})
+                         'etf': [row(x, 2, 60, True) for x in ('px:bizd', 'px:bkln', 'px:hyg')], 'gpu': gpu_block(S)})
     return extra
+
+
+GPU_NAMES = {'h100': 'H100', 'h200': 'H200', 'b200': 'B200', 'b300': 'B300', 'gb200': 'GB200', 'a100': 'A100', 'l40s': 'L40S', 'pro6000': 'RTX PRO 6000', 'rtx5090': 'RTX 5090', 'rtx4090': 'RTX 4090', 'mi300x': 'MI300X'}
+
+
+def gpu_block(S):
+    """GPU 임대가격(2026-11-30 사용자): 모델별 클라우드 주간 중앙값(GetDeploying) + 매일 값(같은 중앙값의 날짜별 기록·Vast.ai 장터·RunPod 게시가)"""
+    def two(k):          # (마지막, 직전, 마지막 날짜) — 직전은 값이 다른 날이 아니라 바로 앞 기록
+        s = S.get(k)
+        s = s.dropna() if s is not None else None
+        if s is None or s.empty:
+            return None, None, None
+        return r(s.iloc[-1], 3), (r(s.iloc[-2], 3) if len(s) > 1 else None), s.index[-1]
+    def p(a, b):
+        return r((a / b - 1) * 100, 1) if a is not None and b else None
+    rows = []
+    for k, name in GPU_NAMES.items():
+        w = S.get(f'gpu:gd:{k}')
+        if w is None or w.dropna().empty:
+            continue
+        w = w.dropna()
+        d, dp, dd = two(f'gpu:gd:{k}:d')
+        v, vp, vd = two(f'gpu:vast:{k}')
+        f, fp, _ = two(f'gpu:vast:{k}:free')
+        rp, rpp, _ = two(f'gpu:runpod:{k}')
+        rs = S.get(f'gpu:runpod:{k}')
+        rchg = None
+        if rs is not None and len(rs.dropna()) > 1:      # 게시가가 마지막으로 바뀐 날
+            x = rs.dropna()
+            diff = x[x.diff().fillna(0) != 0]
+            rchg = diff.index[-1] if len(diff) else None
+        n = S.get(f'gpu:gd:{k}:n')
+        rows.append({'k': k, 'name': name, 'wk': r(w.iloc[-1], 3), 'wk_date': w.index[-1], 'w1': p(w.iloc[-1], w.iloc[-2] if len(w) > 1 else None),
+                     'w4': p(w.iloc[-1], w.iloc[-5] if len(w) > 4 else None), 'w13': p(w.iloc[-1], w.iloc[-14] if len(w) > 13 else None), 'y1': p(w.iloc[-1], w.iloc[0] if len(w) > 50 else None),
+                     'lo': r(w.min(), 3), 'hi': r(w.max(), 3), 'prov': None if n is None or n.dropna().empty else int(n.dropna().iloc[-1]),
+                     'day': d, 'day_p': dp, 'day_date': dd, 'vast': v, 'vast_p': vp, 'vast_date': vd, 'free': f, 'free_p': fp, 'rp': rp, 'rp_p': rpp, 'rp_chg': rchg,
+                     'spark': [r(x, 3) for x in w.tail(53)]})
+    ser = {k: tail(S[f'gpu:gd:{k}'], 60, 3) for k in ('h100', 'h200', 'b200', 'b300', 'a100', 'rtx5090') if S.get(f'gpu:gd:{k}') is not None}
+    day = {'gd': tail(S['gpu:gd:h100:d'], 400, 3) if S.get('gpu:gd:h100:d') is not None else None,
+           'vast': tail(S['gpu:vast:h100'], 400, 3) if S.get('gpu:vast:h100') is not None else None,
+           'free': tail(S['gpu:vast:h100:free'], 400, 0) if S.get('gpu:vast:h100:free') is not None else None}
+    return {'rows': rows, 'series': ser, 'day': day, 'smh': tail(S['px:smh'], 300) if S.get('px:smh') is not None else None}

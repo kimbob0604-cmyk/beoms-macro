@@ -105,6 +105,47 @@ def trend_lines(T):
     return L
 
 
+def gpu_rows():
+    return {x['k']: x for x in (_j('credit.json').get('gpu') or {}).get('rows') or []}
+
+
+def gpu_moves():
+    """GPU 임대가격에서 오늘 눈에 띄는 것: 클라우드 중앙값 전날 대비 ±1.5% 이상, RunPod 게시가 변경 (H100·H200·B200·B300)"""
+    out = []
+    for k, x in gpu_rows().items():
+        if k not in ('h100', 'h200', 'b200', 'b300'):
+            continue
+        if x.get('day') and x.get('day_p') and abs(x['day'] / x['day_p'] - 1) >= 0.015:
+            out.append(f"{x['name']} 클라우드 중앙값 {pct((x['day'] / x['day_p'] - 1) * 100, 1)}")
+        if x.get('rp') and x.get('rp_p') and x['rp'] != x['rp_p']:
+            out.append(f"RunPod {x['name']} 게시가 ${x['rp_p']:.2f}→${x['rp']:.2f}")
+    return out
+
+
+def gpu_lines():
+    """GPU 임대가격 칸 (2026-11-30 사용자): 클라우드 중앙값(GetDeploying 주간, 매일 다시 계산) + 전날 대비, 장터(Vast.ai)·RunPod 게시가 변화"""
+    R = gpu_rows()
+    if not R:
+        return []
+    def d(a, b):
+        return f" ({small((a / b - 1) * 100, 1, '%')})" if a is not None and b else ''
+    def one(k):
+        x = R.get(k)
+        return f"{x['name']} ${x['wk']:.2f}{d(x.get('day'), x.get('day_p'))}" if x else ''
+    h = R.get('h100') or {}
+    L = ['', '<b>GPU 임대가격</b> <i>(1장·1시간, 클라우드 중앙값)</i>']
+    if h:
+        L.append(f"{one('h100')} · 1주 {pct(h.get('w1'), 1)} · 4주 {pct(h.get('w4'), 1)} · 1년 {pct(h.get('y1'), 1)}")
+    L.append(' · '.join(x for x in (one('h200'), one('b200'), one('b300'), one('a100')) if x))
+    if h.get('vast') is not None:
+        fr = f" · 빈 GPU {h['free']:.0f}장" + (f" ({pts(h['free'] - h['free_p'], 0)})" if h.get('free_p') is not None and h['free'] != h['free_p'] else '') if h.get('free') is not None else ''
+        L.append(f"장터(Vast.ai) H100 호가 ${h['vast']:.2f}{d(h['vast'], h.get('vast_p'))}{fr}")
+    ev = [x for x in gpu_moves() if x.startswith('RunPod')]
+    if ev:
+        L.append('<b>' + esc(' · '.join(ev)) + '</b>')
+    return L
+
+
 def _j(name):
     try:
         return J(name)
@@ -226,7 +267,7 @@ def big_moves(n=4, cut=1.5):
 # 정기 보고 차트(snap.SHOTS)마다 무엇을 보고 고를지: (화면, 칸) → (계열, '오늘 바뀐 것' 문장에서 찾을 말)
 CHART_KEY = {('timing', 'c-count'): (None, '바닥 신호'), ('timing', 'c-adr'): ('kr:adr20', 'ADR'), ('timing', 'c-vix'): ('px:vix', 'VIX'), ('timing', 'c-vkospi'): ('vol:vkospi', 'VKOSPI'),
              ('timing', 'fg-kr'): ('sent:krfg', '공탐지수'), ('ib', 'rai'): ('ib:rai', '위험선호'), ('flow', 'cta'): ('cta:spx', 'CTA'), ('flow', 'credit'): ('kr:credit', '신용잔고'),
-             ('credit', 'stress'): ('credit:ai_stress', '스트레스'), ('weight', 'credit'): ('fred:hy_oas', '하이일드'), ('trend', 'tt-kr'): ('tf:kr:tt', '트렌드'), ('trend', 'tt-us'): ('tf:us:tt', '트렌드')}
+             ('credit', 'stress'): ('credit:ai_stress', '스트레스'), ('weight', 'credit'): ('fred:hy_oas', '하이일드'), ('trend', 'tt-kr'): ('tf:kr:tt', '트렌드'), ('trend', 'tt-us'): ('tf:us:tt', '트렌드'), ('credit', 'gpu'): ('gpu:gd:h100', 'GPU')}
 CORE = [('ib', 'rai'), ('timing', 'c-count'), ('flow', 'cta')]      # 움직인 것이 적은 날에도 이 셋까지는 채운다
 
 
@@ -245,6 +286,8 @@ def pick_charts(T, shots, lo=3, hi=6, cut=1.2):
             why, score = '오늘 기준선을 넘었다', 10
         if sh[1] == 'c-count' and moved:
             why, score = '신호 개수가 바뀌었다', 10
+        if (sh[0], sh[1]) == ('credit', 'gpu') and gpu_moves():
+            why, score = 'GPU 임대가격이 움직였다 — ' + ', '.join(gpu_moves()[:2]), 10
         if z is not None and abs(z) >= cut and abs(z) + (score or 0) > score:
             why, score = why or f"평소 하루 변화의 {abs(z):.1f}배 움직였다", max(score, abs(z))
         if why:
@@ -256,7 +299,22 @@ def pick_charts(T, shots, lo=3, hi=6, cut=1.2):
         sh = next((x for x in shots if (x[0], x[1]) == core), None)
         if sh and all(sh is not o[0] for o in out):
             out.append((sh, '늘 보는 차트'))
+    st = next((x for x in shots if (x[0], x[1]) == ('trend', 'state')), None)
+    if st:                       # 추세추종 시장 상태 띠는 매일 붙인다(2026-11-30 사용자) — 고른 개수와 따로
+        out.append((st, state_why(T)))
     return out
+
+
+def state_why(T):
+    """시장 상태 띠를 보낸 이유: 상태가 바뀐 지수 > 분산일이 바뀐 지수 > 매일 보는 차트"""
+    idx = (T.get('trend') or {}).get('idx') or []
+    flip = [f"{x['name']} {x['label_p']}→{x['label']}" for x in idx if x.get('label_p') and x['label_p'] != x['label']]
+    if flip:
+        return '시장 상태가 바뀌었다 — ' + ', '.join(flip)
+    dd = [f"{x['name']} {x['dd_p']}→{x['dd']}" for x in idx if x.get('dd_p') is not None and x['dd'] != x['dd_p']]
+    if dd:
+        return '분산일이 바뀌었다 — ' + ', '.join(dd)
+    return '추세추종 — 매일 보내는 차트'
 
 
 def summary_line(T):
@@ -318,6 +376,7 @@ def report_text(T, S, shots, now, tag='', link=True):
         j(f"글로벌 폭(신호선 88%): 둘 다 아래 {move('ib:gb_both', 0, '%')}" if series('ib:gb_both') else '', f"200일선 위 {move('ib:gb_a200', 0, '%')}" if series('ib:gb_a200') else ''),
         j(f"패닉/유포리아식 {move('ib:pe')}" if series('ib:pe') else '')])
     L += trend_lines(T)
+    L += gpu_lines()
     sec('파생', [
         j(f"KOSPI200 베이시스 {move('drv:k200_basis', 2, 'pt')}" if series('drv:k200_basis') else '', f"옵션 풋콜 {move('drv:k200_pc_vol', 2)}" if series('drv:k200_pc_vol') else ''),
         j(f"대차잔고 {move('drv:loan_sh', 2, '억 주', 'pct')}" if series('drv:loan_sh') else '', f"달러 조달(스왑 대용) {move('drv:swap_basis', 0, 'bp')}" if series('drv:swap_basis') else '')])

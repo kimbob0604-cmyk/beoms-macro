@@ -29,10 +29,45 @@
   $('state').innerHTML = `<h2>시장 상태 — IBD식 규칙 ${use('흐름,타이밍')} ${asof(D.idx[0]?.date)}</h2>
     <p class="sub">오닐(IBD)은 매일 시장을 '상승 확인 / 상승 압박 / 조정' 셋 중 하나로 부른다. 여기서는 그 판단을 규칙으로 옮겨 기계적으로 계산했다. 주봉 단계는 와인스타인의 30주선 기준이다.</p>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>지수</th><th>시장 상태</th><th>언제부터</th><th>분산일 (25일)</th><th class="l">조정 중 랠리</th><th>63일 고점 대비</th><th>50일선 대비</th><th>주봉 단계</th><th>30주선 대비</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="ch" id="st-strip"></div>
     <div class="read">지금 읽으면 — ${corr.length === D.idx.length ? '<b>네 지수 모두 조정</b>이다. 추세추종 규칙으로는 새로 사지 않고 현금을 늘리는 구간이다' : up.length === D.idx.length ? '<b>네 지수 모두 상승 확인</b> 상태다' : `상승 확인 ${up.map(x => esc(x.name)).join('·') || '없음'} / 조정 ${corr.map(x => esc(x.name)).join('·') || '없음'}`}.
       ${waiting.length ? `${waiting.map(x => `${esc(x.name)} 랠리 ${x.rday}일째`).join(', ')} — 랠리 4일째 이후 하루에 ${waiting.map(x => `${esc(x.name)} +${x.gain}%`).join(', ')} 이상 오르면서 거래량이 전날보다 많으면 <b>팔로스루 데이</b>(상승 확인 전환)다.` : corr.length ? '조정 중인 지수는 아직 저점을 낮추는 중이라 랠리가 시작되지 않았다.' : ''}
       주봉 기준 ${D.idx.filter(x => x.stage === 4).map(x => esc(x.name)).join('·') || '없음'}은 4단계(30주선 아래 + 선 하락)다.</div>
     <p class="note">분산일 = 지수가 ${RU.dd_drop}% 이상 내리면서 거래량이 전날보다 많은 날(기관 매도 흔적). ${RU.dd_life}거래일이 지나거나 그날 종가보다 5% 오르면 지운다. 조정 진입 = 상승 구간 고점 대비 −${RU.corr_dd}%, 또는 분산일 ${RU.corr_dist}개 이상이면서 50일선 아래. 분산일 ${RU.press}개 이상이면 '상승 압박'.</p>`;
+
+  // ── 시장 상태 띠: 지수마다 날짜별 상태(상승 확인·압박·조정)를 색으로 이어 그린다(2026-11-30 사용자: 상태 변화도 차트로) ──
+  (function stateStrip() {
+    const el = $('st-strip');
+    const zoom = +new URLSearchParams(location.search).get('zoom') || 365;
+    const W = 720, L = 78, R = 112, rowH = 26, gap = 12, top = 6, n = D.idx.length, H = top + n * (rowH + gap) + 18;
+    const COL = { 2: 'var(--up)', 1: 'var(--warn)', 0: 'var(--down)' }, NAME = { 2: '상승 확인', 1: '상승 압박', 0: '조정' };
+    const last = D.idx[0].state_s.d.at(-1), cut = new Date(Date.parse(last) - zoom * 864e5).toISOString().slice(0, 10);
+    const t0 = Date.parse(cut), t1 = Date.parse(last), X = d => L + (Date.parse(d) - t0) / (t1 - t0 || 1) * (W - L - R);
+    let svg = '', ax = '';
+    D.idx.forEach((x, i) => {
+      const y = top + i * (rowH + gap), S = x.state_s;
+      const pts = S.d.map((d, j) => [d, S.v[j]]).filter(([d, v]) => d >= cut && v != null);
+      const runs = [];
+      pts.forEach(([d, v]) => { const r = runs.at(-1); if (r && r.v === v) r.e = d; else runs.push({ v, s: d, e: d }); });
+      runs.forEach((r, j) => {
+        const x0 = X(r.s), x1 = j + 1 < runs.length ? X(runs[j + 1].s) : X(r.e) + 2;
+        svg += `<rect x="${x0.toFixed(1)}" y="${y}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${rowH}" fill="${COL[r.v]}" opacity="${j === runs.length - 1 ? .95 : .55}"/>`;
+        if (x1 - x0 > 46) svg += `<text x="${(x0 + 4).toFixed(1)}" y="${y + rowH / 2 + 4}" font-size="11" fill="#fff">${NAME[r.v]}${x1 - x0 > 110 ? ' ' + MU.md(r.s) + '~' : ''}</text>`;
+      });
+      svg += `<text x="${L - 8}" y="${y + rowH / 2 + 4}" text-anchor="end" font-size="12" font-weight="700" fill="var(--text)">${esc(x.name)}</text>`;
+      const prev = pts.length > 1 ? pts.at(-2)[1] : null, now = pts.at(-1)?.[1];
+      svg += `<text x="${W - R + 8}" y="${y + rowH / 2 - 2}" font-size="12" font-weight="700" fill="${COL[now]}">${prev != null && prev !== now ? NAME[prev] + '→' : ''}${NAME[now] ?? '–'}</text>`;
+      svg += `<text x="${W - R + 8}" y="${y + rowH / 2 + 12}" font-size="11" fill="var(--sub)">분산일 ${x.dd}${x.rday ? ` · 랠리 ${x.rday}일` : ''}</text>`;
+    });
+    const yA = top + n * (rowH + gap) + 8;
+    for (let t = new Date(cut.slice(0, 7) + '-01'); t <= new Date(last); t.setMonth(t.getMonth() + (zoom > 400 ? 3 : 1))) {
+      const d = t.toISOString().slice(0, 10);
+      if (d < cut) continue;
+      ax += `<line x1="${X(d)}" x2="${X(d)}" y1="${top}" y2="${yA - 6}" stroke="var(--grid)" stroke-width="1"/><text x="${X(d)}" y="${yA + 4}" font-size="10" fill="var(--muted)" text-anchor="middle">${d.slice(2, 4)}.${+d.slice(5, 7)}</text>`;
+    }
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;max-width:${W}px" font-family="inherit">${ax}${svg}</svg>
+      <p class="note">색: <span style="color:var(--up)">■ 상승 확인</span> <span style="color:var(--warn)">■ 상승 압박</span> <span style="color:var(--down)">■ 조정</span> · 최근 ${zoom}일 · 오른쪽은 전날과 다르면 '전→지금'.</p>`;
+  })();
 
   // ── 지수별 카드 ──
   function idxCard(k) {

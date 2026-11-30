@@ -30,7 +30,9 @@ SHOTS = [
     ('flow', 'cta', 'CTA S&P500 포지션', 'diff', '%p', 0),
     ('flow', 'credit', '한국 신용잔고', 'pct', '', 0),
     ('credit', 'stress', 'AI 크레딧 스트레스', 'diff', 'pt', 0),
+    ('credit', 'gpu', 'H100 임대가격', 'pct', '', 0),
     ('weight', 'credit', '하이일드 스프레드', 'pct', '', 0),
+    ('trend', 'state', '시장 상태 (IBD식)', 'diff', '', 0),
     ('trend', 'tt-kr', '트렌드 템플릿 통과 — 한국', 'diff', '%p', 0),
     ('trend', 'tt-us', '트렌드 템플릿 통과 — S&P500', 'diff', '%p', 0),
 ]
@@ -94,6 +96,8 @@ def stats(name, mode, unit, d, v):
     if name.startswith('트렌드'):
         lv = f'{last:.1f}'
     lv += LEVEL_UNIT.get(name, '')
+    if name.endswith('임대가격'):        # 주간 계열(GetDeploying): 직전 값 = 전주
+        return f"{name} ${last:.2f} — 전주 대비 {ch(prev)} (MoM {ch(_at(d, v, 30))} / QoQ {ch(_at(d, v, 91))} / YoY {ch(_at(d, v, 365))})"
     return f"{name} {lv.replace('-', '−')} — 일간 {ch(prev)} (MoM {ch(_at(d, v, 30))} / QoQ {ch(_at(d, v, 91))} / YoY {ch(_at(d, v, 365))})"
 
 
