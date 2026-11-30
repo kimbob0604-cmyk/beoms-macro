@@ -1,6 +1,6 @@
 """GPU 임대가격 → macro.db (2026-11-30 사용자: 매일 GPU 임대가격 변화를 범스매크로에).
 
-  python3 collect_gpu.py [--force]     # 3시간 안에 받았으면 건너뛴다(--force 면 다시)
+  python3 collect_gpu.py [--force]     # 하루 두 번(07·19시 차례)만 받는다(--force 면 지금 다시)
 
 세 갈래로 받는다. 하나가 실패해도 나머지는 계속한다.
 ① GetDeploying 공개 자료(CC BY 4.0, 출처 표시 조건): 클라우드 약 100곳의 GPU 1장·1시간 온디맨드 가격 '주간 중앙값'.
@@ -23,7 +23,6 @@ import store
 warnings.filterwarnings('ignore')
 KST = timezone(timedelta(hours=9))
 UA = {'User-Agent': 'Mozilla/5.0 (beoms-macro)', 'Accept': 'application/json'}
-EVERY_H = 3
 # 화면에 쓰는 이름: (GetDeploying slug, Vast.ai gpu_name, RunPod id)
 GPUS = {
     'h100': ('H100', 'nvidia-h100', 'H100 SXM', 'NVIDIA H100 80GB HBM3'),
@@ -99,10 +98,11 @@ def runpod(c, today):
 
 def main():
     c = store.connect()
-    last = c.execute("SELECT max(fetched_at) FROM meta WHERE key LIKE 'gpu:%'").fetchone()[0]
-    if last and '--force' not in sys.argv and datetime.now() - datetime.strptime(last, '%Y-%m-%d %H:%M') < timedelta(hours=EVERY_H):
-        print(f'gpu: 건너뜀 — {EVERY_H}시간에 한 번(마지막 {last[11:]})')
+    import slot      # 하루 두 번(07·19시) — 2026-11-30 사용자: 매시간 받을 필요 없는 차트는 호출 수가 늘지 않게
+    if '--force' not in sys.argv and not slot.due(c, 'gpu'):
+        print(f'gpu: 건너뜀 — 하루 두 번(07·19시), 이번 차례는 {slot.when(c, "gpu")}에 받았다')
         return 0
+    slot.mark(c, 'gpu')
     today = datetime.now(KST).strftime('%Y-%m-%d')
     out = []
     for name, fn in (('gpu.getdeploying', lambda: getdeploying(c, today)), ('gpu.vast', lambda: vast(c, today)), ('gpu.runpod', lambda: runpod(c, today))):

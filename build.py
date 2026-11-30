@@ -14,6 +14,7 @@ import pandas as pd
 import build2
 import build3
 import build4
+import build_ref
 import config
 import store
 from glossary import G
@@ -248,6 +249,10 @@ def main():
     ch += ch3
     ch4, tf = build4.build(S, M, dump, now, c)      # 추세추종 (분산일·팔로스루·트렌드 템플릿·단계)
     ch += ch4
+    try:
+        build_ref.build(S, M, dump, now)            # 참고 차트 (메모리·쏠림·한국 vs 대만·대만 수급·AI 토큰)
+    except Exception as e:
+        print(f'build: 참고 차트 실패 — {type(e).__name__}: {e}')
     fg = lambda k: None if k not in S else {'last': r(S[k].dropna().iloc[-1], 1), 'date': S[k].dropna().index[-1]}
     dump('today.json', {'built': now, 'regime': R, 'changes': ch, 'movers': movers, 'us2kr': us_to_kr(S), 'fg': {'cnn': fg('sent:cnn'), 'kr': fg('sent:krfg'), 'stress': fg('credit:ai_stress')}, 'ib': ib, 'trend': tf,
                         'bottom': {'count': B['bottom']['count'], 'max': B['bottom']['max'], 'on': [x['name'] for x in B['bottom']['conds'] if x['on']]},

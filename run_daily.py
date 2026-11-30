@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 JOBS = [('market', ['collect_market.py']), ('vol', ['collect_vol.py']), ('breadth', ['collect_breadth.py']), ('trend', ['collect_trend.py']),
         ('fred', ['collect_fred.py']), ('kr', ['collect_kr.py']), ('sent', ['collect_sent.py']), ('ib', ['collect_ib.py']), ('deriv', ['collect_deriv.py']),
-        ('gpu', ['collect_gpu.py'])]
+        ('gpu', ['collect_gpu.py']), ('ref', ['collect_ref.py'])]     # gpu·ref 는 07·19시 차례에만 실제로 부른다(slot.py)
 
 
 def main():
