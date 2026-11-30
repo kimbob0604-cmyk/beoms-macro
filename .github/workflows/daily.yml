@@ -69,6 +69,9 @@ jobs:
       MACRO_TG_TOKEN: ${{ secrets.MACRO_TG_TOKEN }}
       MACRO_TG_CHAT: ${{ secrets.MACRO_TG_CHAT }}
       MACRO_TG_GROUP: ${{ secrets.MACRO_TG_GROUP }}   # 그룹방 번호(정기 보고만, 링크 없이)
+      # 시장경보 08·16시 한 통(market_alert_tg.py)은 @beomjun_stock_bot 으로 — 없으면 보내지 않고 실행 기록에 남긴다
+      STOCK_TG_TOKEN: ${{ secrets.STOCK_TG_TOKEN }}
+      STOCK_TG_CHAT: ${{ secrets.STOCK_TG_CHAT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
