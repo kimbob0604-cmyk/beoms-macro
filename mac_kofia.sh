@@ -17,7 +17,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
       echo "바뀐 것 없음"
     else
       gh api -X PUT "repos/$repo/contents/inputs/kofia.json" -f message="맥 수집 $(date '+%F %H:%M'): 금투협 신용·예탁금·반대매매 (GitHub 서버에서 막힘)" \
-        -f content="$new" ${sha:+-f sha="$sha"} -q .commit.sha && echo "올림"
+        -f content="$new" ${sha:+-f} ${sha:+sha=$sha} -q .commit.sha && echo "올림"   # zsh 는 ${…} 를 단어로 나누지 않아 -f 와 값을 따로 펼친다(한 덩어리로 넘기면 ' sha' 가 되어 2026-11-30 17:50 부터 422)
     fi
   fi
 } >> logs/mac_kofia.log 2>&1

@@ -202,6 +202,20 @@ def ex_semi(c):
 def main():
     c = store.connect()
     if '--force' not in sys.argv and not slot.due(c, 'ref'):
+        # ⑤ 반도체 5종목 뺀 지수는 밖에 부르지 않고 kr_px 로 계산만 한다 → 차례와 상관없이 kr_px 에 새 날짜가 들어오면 바로 다시 센다
+        # (07시 차례는 KRX 전일 일봉(08시쯤)보다 먼저 돌아 하루가 늦게 나오던 것, 2026-12-01)
+        px = c.execute('SELECT max(date) FROM kr_px').fetchone()[0]
+        have = c.execute("SELECT max(date) FROM series WHERE key='kr:cw_ex5'").fetchone()[0]
+        if px and (not have or px > have):
+            try:
+                n = ex_semi(c)
+                c.commit()
+                store.log(c, 'ref.exsemi', n > 0, f'{n}행 (kr_px {px} 들어와서)')
+                print(f'ref: 차례 밖 — kr_px {px} 로 반도체 5종목 뺀 지수만 다시 셈 {n}행')
+            except Exception as e:
+                store.log(c, 'ref.exsemi', False, f'{type(e).__name__}: {e}')
+                print(f'ref: 반도체 5종목 뺀 지수 실패 {type(e).__name__}: {str(e)[:80]}')
+            return 0
         print(f'ref: 건너뜀 — 하루 두 번(07·19시), 이번 차례는 {slot.when(c, "ref")}에 받았다')
         return 0
     slot.mark(c, 'ref')
