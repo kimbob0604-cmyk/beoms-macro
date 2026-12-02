@@ -371,6 +371,9 @@ def report_text(T, S, shots, now, tag='', link=True):
         j(f"하이일드 스프레드 {move('fred:hy_oas', 2, '%p')}" if series('fred:hy_oas') else '', f"CCC {move('fred:ccc_oas', 2, '%p')}" if series('fred:ccc_oas') else ''),
         j(f"AI 크레딧 스트레스 {move('credit:ai_stress')}" if series('credit:ai_stress') else ''),
         j(f"연준 순유동성 {move('fred:netliq', 0, '십억$')}" if series('fred:netliq') else '', f"금융여건 NFCI {move('fred:nfci', 2, cd=3)}" if series('fred:nfci') else '')])
+    sec('채권·단기자금', [      # 2026-12-02 채권·유동성 탭 (YIELD & SPREAD 구성 참고, 지수는 자체 계산)
+        j(f"채권 공포·탐욕 미국 {move('bond:fg_us', 1)}" if series('bond:fg_us') else '', f"한국 {move('bond:fg_kr', 1)}" if series('bond:fg_kr') else '', f"MOVE {move('vol:move', 1)}" if series('vol:move') else ''),
+        j(f"SOFR − IORB {move('liq:sofr_iorb_bp', 0, 'bp')}" if series('liq:sofr_iorb_bp') else '', f"SRF 이용 {move('liq:srf', 1, '십억$')}" if series('liq:srf') else '', f"TGA {move('liq:tga_d', 0, '십억$')}" if series('liq:tga_d') else '')])
     sec('IB 지표', [
         j(f"위험선호 지수(RAI식) {move('ib:rai', 2)}" if series('ib:rai') else ''),
         j(f"글로벌 폭(신호선 88%): 둘 다 아래 {move('ib:gb_both', 0, '%')}" if series('ib:gb_both') else '', f"200일선 위 {move('ib:gb_a200', 0, '%')}" if series('ib:gb_a200') else ''),
@@ -447,6 +450,14 @@ def main():
     jobs = []
     if new_b or new_h:
         jobs.append(('signal', signal_text(T, new_b, new_h, now, tag), [('timing', 'c-count', '바닥 신호 개수'), ('timing', 'c-adr', 'ADR (20일)')]))
+    # 1-2) 수시: 미국 단기자금 경색(SOFR − IORB ≥ +10bp 또는 SRF 이용 ≥ 100억$) — 같은 날 같은 항목은 한 번만
+    la = [a for a in (_j('bond.json').get('alerts') or []) if not c.execute('SELECT 1 FROM alerted WHERE key=?', (f'liq:{a}',)).fetchone()]
+    if la:
+        key = '|'.join(f'liq:{a}' for a in la)
+        if True:
+            jobs.append(('liq', '\n'.join([head(now, tag), '', '<b>미국 단기자금 경색 신호 (새로 켜짐)</b>', *[f'• {esc(a)}' for a in la],
+                                            '<i>레포 금리가 지준부리 위로 오르거나 은행이 연준 상설 레포에서 돈을 빌렸다 — 준비금이 빠듯해지는 신호(2019년 9월 레포 대란 전에 보였던 모양)</i>',
+                                            '', f'<a href="{SITE}bond.html">채권·유동성 탭에서 보기</a>']), [], key))
     # 2) 정기 보고
     slot = None if preview else due_slot(c, now)
     if slot or preview:
@@ -460,13 +471,15 @@ def main():
 
     import snap
     sent = 0
-    for kind, text, want in jobs:
+    for kind, text, want, *extra in jobs:
         try:
             if kind == 'report':
                 picked = pick_charts(T, snap.SHOTS)
                 why = {f'{sh[0]}-{sh[1]}': w for sh, w in picked}
                 shots = [(f, f"{cap}\n보낸 이유: {why.get(Path(f).stem.split('-', 1)[1], '')}") for f, cap in snap.shoot([sh for sh, _ in picked])]
                 text = report_text(T, S, shots, now, tag)
+            elif not want:
+                shots = []
             else:
                 shots = snap.shoot([x for x in snap.SHOTS if (x[0], x[1]) in {(p, s) for p, s, _ in want}])
                 shots = [(f, cap) for f, cap in shots]
@@ -492,6 +505,9 @@ def main():
                 print('alert: 그룹방 보내기 실패', rg.status_code, rg.text[:200])
         if kind == 'report' and slot:
             c.execute('INSERT OR IGNORE INTO alerted VALUES (?,?)', (slot, now.isoformat(timespec='seconds')))
+        if kind == 'liq' and extra:
+            for k_ in extra[0].split('|'):
+                c.execute('INSERT OR IGNORE INTO alerted VALUES (?,?)', (k_, now.isoformat(timespec='seconds')))
     if not dry and not preview:
         kv(c, 'sig_on', cur)
     c.commit()
