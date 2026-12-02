@@ -228,30 +228,48 @@ def text_16(c, now, tag=''):
                 codes[r[0]] = cd
     q, idx = quotes(sorted(set(codes.values())))
     pct = {n: q[cd][0] for n, cd in codes.items() if cd in q}
-    L = [f'<b>{tag}시장경보 마감 · {md(today)}</b>']
+    day = c.execute("SELECT kind, name FROM alert_dis WHERE substr(at,1,10)=? AND kind IN ('notice','overheat','rewarn_notice') ORDER BY at", (today,)).fetchall()
+    return body_16(today, idx, groups, pct, day, temp_lines(c, today, len(warn)), tag)
+
+
+MOVERS = 3   # 많이 오름·내림 각 몇 종목 (2026-12-02 4 → 3, 메시지 줄이기)
+
+
+def body_16(today, idx, groups, pct, day, temp, tag=''):
+    """16시 본문 (순수함수). 2026-12-02 사용자 요청으로 줄임: 지수는 제목 줄에, 경보 묶음
+    셋은 평균 등락 한 줄로, 오름·내림은 3개씩, 낮 공시는 종류별 한 줄로. 온도는 그대로."""
+    head = f'<b>{tag}시장경보 마감 · {md(today)}</b>'
     if idx:
-        L.append(' · '.join(f'{k} {v:+.2f}%' for k, v in idx.items()))
-    L += ['', '<b>경보 종목 오늘 등락</b>']
+        head += ' · ' + ' · '.join(f'{k} {v:+.2f}%' for k, v in idx.items())
+    L = [head, '']
+    short = {'예고 진행 중': '예고', '오늘 투자주의': '주의'}
+    bits = []
     for g, rows in groups:
         xs = [pct[r[0]] for r in rows if r[0] in pct]
         if xs:
-            up = sum(1 for x in xs if x > 0)
-            L.append(f'{g} {len(rows)}: 평균 <b>{sum(xs) / len(xs):+.1f}%</b> · 오름 {up}/{len(xs)}')
-    allp = sorted({n: p for n, p in pct.items()}.items(), key=lambda x: -x[1])
-    lim = [f'{esc(n)}' for n, p in allp if p >= 29.5]
+            bits.append(f'{short.get(g, g)} {len(rows)} <b>{sum(xs) / len(xs):+.1f}%</b>')
+    if bits:
+        L.append(' · '.join(bits) + ' <i>(평균 등락)</i>')
+    allp = sorted(pct.items(), key=lambda x: -x[1])
+    lim = [esc(n) for n, p in allp if p >= 29.5]
     if lim:
         L.append(f'상한가 <b>{len(lim)}</b>: {", ".join(lim)}')
-    if allp:
-        L.append('많이 오름: ' + ', '.join(f'{esc(n)} {p:+.1f}%' for n, p in allp[:4]))
-        dn = [f'{esc(n)} {p:+.1f}%' for n, p in allp[::-1][:4] if p < 0]
-        if dn:
-            L.append('많이 내림: ' + ', '.join(dn))
-    day = c.execute("SELECT kind, name FROM alert_dis WHERE substr(at,1,10)=? AND kind IN ('notice','overheat','rewarn_notice') ORDER BY at", (today,)).fetchall()
+    up = [f'{esc(n)} {p:+.1f}%' for n, p in allp[:MOVERS] if p > 0]
+    dn = [f'{esc(n)} {p:+.1f}%' for n, p in allp[::-1][:MOVERS] if p < 0]
+    if up:
+        L.append('오름: ' + ', '.join(up))
+    if dn:
+        L.append('내림: ' + ', '.join(dn))
     if day:
         lab = {'notice': '지정예고', 'overheat': '단기과열', 'rewarn_notice': '재지정 예고'}
-        L += ['', '<b>오늘 낮 공시</b>'] + [f'· {lab[k]}: {esc(n)}' for k, n in day[:10]]
-    L += ['', '<b>온도</b>'] + temp_lines(c, today, len(warn))
-    L.append('<i>투자경고·지정예고는 장 마감 뒤 저녁에 공시 → 내일 08시에</i>')
+        by = {}
+        for k, n in day:
+            if n not in by.setdefault(k, []):
+                by[k].append(n)
+        L.append('낮 공시: ' + ' · '.join(f'{lab[k]} {", ".join(esc(n) for n in ns[:6])}' + (f' 외 {len(ns) - 6}' if len(ns) > 6 else '')
+                                         for k, ns in by.items()))
+    L += ['', '<b>온도</b>'] + list(temp)
+    L.append('<i>경고·예고 공시는 저녁 → 내일 08시</i>')
     return '\n'.join(L)
 
 
