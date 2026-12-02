@@ -187,6 +187,16 @@ def build(S, M, dump, now, c):
     out['ch_srf'] = {'spread': None if sp is None else tail((sp * 100)[sp.index >= '2025-01-01'], 2000, 1), 'srf': cut(srf, '2025-01-01')}
     out['ch_resv'] = {'resv': cut(_s(S, 'liq:resv'), '2025-01-01'), 'tga': cut(_s(S, 'liq:tga_d'), '2025-01-01')}
 
+    # ③-2 한국 물가확산지수 (collect_cpi.py, 월간)
+    y, d6, d12, ov, cy, dw = (_s(S, k) for k in ('cpi:yoy', 'cpi:di6', 'cpi:di12', 'cpi:over2', 'cpi:core_yoy', 'cpi:di'))
+    if y is not None and d6 is not None and len(d6) > 60:
+        lag = [{'m': L, 'di6': r(y.corr(d6.shift(L)), 2), 'over2': r(y.corr(ov.shift(L)), 2) if ov is not None else None} for L in (0, 3, 6, 9, 12)]
+        dd = lambda s: None if s is None or len(s) < 13 else r(s.iloc[-1] - s.iloc[-13], 1)
+        out['cpi'] = {'date': dw.index[-1], 'di': r(dw.iloc[-1], 1), 'di6': r(d6.iloc[-1], 1), 'di12': r(d12.iloc[-1], 1), 'over2': r(ov.iloc[-1], 1) if ov is not None else None,
+                      'yoy': r(y.iloc[-1], 1), 'core': r(cy.iloc[-1], 1) if cy is not None else None, 'di6_y': dd(d6), 'over2_y': dd(ov),
+                      'di6_pct': r((d6 <= d6.iloc[-1]).mean() * 100, 0), 'di6_avg': r(d6.mean(), 1), 'lag': lag,
+                      'ch': {k: tail(v[v.index >= '2010-01-01'], 400, 1) for k, v in (('yoy', y), ('core', cy), ('di6', d6), ('di12', d12), ('over2', ov)) if v is not None}}
+
     # ④ 지금 읽으면 + 알림 재료
     L, alerts = [], []
     spl = None if sp is None or not len(sp) else r(sp.iloc[-1] * 100, 1)

@@ -99,4 +99,27 @@
       <div class="scroll-x"><table class="tbl"><thead><tr><th class="l">항목</th><th>그날</th><th>5일 합</th><th>20일 합</th><th>작년 같은 20일</th></tr></thead><tbody>${body}</tbody></table></div>
       <p class="note">미 재무부 Daily Treasury Statement(하루 늦게 나온다). 수입·지출은 국채 발행·상환을 뺀 값, 국채 순발행 = 현금 발행 − 현금 상환(시장성·비시장성 합).</p>`;
   })();
+  // 한국 물가확산지수
+  (function cpi() {
+    const C = D.cpi;
+    if (!C) return hide('cpi');
+    const lag = C.lag.map(x => `<td>${num(x.di6, 2)}</td>`).join(''), lag2 = C.lag.map(x => `<td>${num(x.over2, 2)}</td>`).join('');
+    $('cpi').innerHTML = `<h2>한국 물가확산지수 ${use('흐름')} ${asof(C.date, 70)}</h2>
+      <p class="sub">물가가 몇몇 품목(석유·농산물)만의 일인지, 여러 품목으로 번졌는지. 소비자물가 458개 품목 중 전월보다 오른 품목 비중(보합은 절반) — 50 위면 오르는 품목이 더 많다. 매달 들쭉날쭉해서 6·12개월 평균으로 본다.</p>
+      <div class="stat"><div><span>소비자물가 전년비</span><b>${num(C.yoy, 1)}%</b> <span>근원 ${num(C.core, 1)}%</span></div>
+        <div><span>확산지수 6개월 평균</span><b>${num(C.di6, 1)}</b> <span>1년 전보다 ${pm(C.di6_y, 1, '')} · 2000년 이후 상위 ${num(100 - C.di6_pct, 0)}%</span></div>
+        <div><span>확산지수 12개월 평균</span><b>${num(C.di12, 1)}</b> <span>그달 ${num(C.di, 1)}</span></div>
+        <div><span>전년비 2% 넘는 품목</span><b>${num(C.over2, 1)}%</b> <span>1년 전보다 ${pm(C.over2_y, 1, '%p')}</span></div></div>
+      <div class="ch"></div><div class="ch c2"></div>
+      <div class="read">지금 읽으면 — 확산지수 6개월 평균 ${num(C.di6, 1)}(2000년 이후 평균 ${num(C.di6_avg, 1)}), 물가목표를 넘는 품목 ${num(C.over2, 1)}%.
+        ${C.di6 > C.di6_avg ? '오르는 품목이 평소보다 넓다 — 헤드라인이 내려와도 바닥 물가 압력은 남아 있는 쪽' : '오르는 품목이 평소보다 좁다 — 물가 압력이 일부 품목에 몰린 쪽'}.
+        <b>확산지수는 물가를 앞서지 않는다</b>: 소비자물가 전년비와의 상관은 같은 달이 ${num(C.lag[0].di6, 2)}로 가장 높고 몇 달 앞으로 밀수록 약해진다 — 예측보다 '지금 얼마나 넓게 오르나'를 보는 지표.</div>
+      <div class="scroll-x"><table class="tbl"><thead><tr><th class="l">소비자물가 전년비와의 상관</th>${C.lag.map(x => `<th>${x.m ? x.m + '개월 앞' : '같은 달'}</th>`).join('')}</tr></thead>
+        <tbody><tr><td>확산지수 6개월 평균</td>${lag}</tr><tr><td>2% 넘는 품목 비중</td>${lag2}</tr></tbody></table></div>
+      <p class="note">한국은행 ECOS 901Y009 품목별 소비자물가지수(2020=100)로 직접 계산. 지수가 소수 둘째 자리까지라 아주 작은 변화는 보합으로 잡힌다. 통계청 발표(매달 초) 뒤 ECOS 반영까지 며칠 걸린다. 2000년 이후 월간.</p>`;
+    const H = C.ch;
+    MChart.line($('cpi').querySelector('.ch'), { series: [ser(H.yoy, '소비자물가 전년비 (%)', { color: 'var(--c6)' }), ...(H.core ? [ser(H.core, '근원 (%)', { color: 'var(--c2)', width: 1.2 })] : []),
+      ser(H.di6, '확산지수 6개월 평균', { axis: 'r', color: 'var(--c5)' }), ser(H.di12, '확산지수 12개월 평균', { axis: 'r', color: 'var(--c1)' })], hlines: [{ y: 2, label: '물가목표 2%' }], dec: 1, decR: 0, height: 250 });
+    if (H.over2) MChart.line($('cpi').querySelector('.c2'), { series: [ser(H.over2, '전년비 2% 넘는 품목 비중 (%)', { color: 'var(--c4)' })], dec: 0, height: 150 });
+  })();
 })();
