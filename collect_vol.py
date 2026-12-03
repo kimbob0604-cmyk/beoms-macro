@@ -14,6 +14,7 @@ import store
 CBOE = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/{}_History.csv'
 VIXES = [('vix9d', 'VIX9D', 'VIX 9일'), ('vix3m', 'VIX3M', 'VIX 3개월'), ('vix6m', 'VIX6M', 'VIX 6개월')]
 KRX = 'https://data-dbg.krx.co.kr/svc/apis/idx/drvprod_dd_trd'
+VK_OK_DAYS = 4       # KRX 가 막혀도 자료가 이 날수 안이면 실패로 띄우지 않는다
 
 
 def cboe(c):
@@ -41,7 +42,15 @@ def vkospi(c, days):
         d = date.today() - timedelta(days=back)
         if d.weekday() >= 5 or d.isoformat() in have:
             continue
-        r = requests.get(KRX, headers={'AUTH_KEY': k}, params={'basDd': d.strftime('%Y%m%d')}, timeout=30)
+        try:
+            r = requests.get(KRX, headers={'AUTH_KEY': k}, params={'basDd': d.strftime('%Y%m%d')}, timeout=30)
+        except requests.RequestException as e:
+            # KRX Open API 가 통째로 느려지거나 멈출 때가 있다(2026-12-03 아침 52~60초 뒤 404·타임아웃) — 받아 둔 자료가 새로우면 다음 차례에 다시
+            last = max(have | {x[0] for x in rows}, default='')
+            if rows or (last and (date.today() - date.fromisoformat(last)).days <= VK_OK_DAYS):
+                store.put(c, 'vol:vkospi', rows, name='VKOSPI (KOSPI200 변동성)', grp='변동성', unit='pt', source='KRX Open API', freq='매일', use='타이밍', diff=1, dec=2)
+                return len(rows), f'호출 {calls + 1}회 · KRX 응답 없음({type(e).__name__}) — 자료 ~{last[5:]}, 다음 차례에 다시'
+            raise
         calls += 1
         for x in r.json().get('OutBlock_1', []):
             if x.get('IDX_NM') == '코스피 200 변동성지수' and x.get('CLSPRC_IDX') not in (None, '', '-'):

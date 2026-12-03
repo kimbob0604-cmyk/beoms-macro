@@ -62,7 +62,8 @@ def memory(c):
         if not m:
             continue
         d = h[0][2]
-        meta = dict(grp='메모리 현물가', source='DRAMeXchange (TrendForce)', freq='매일', use='섹터')
+        # 칩(DRAM) 값은 매일, 모듈·웨이퍼·플래시는 원본이 몇 주씩 안 바뀔 때가 있다(2026-11-23 뒤로 12-02 까지 그대로) — 주간으로 보고 늦음 판정
+        meta = dict(grp='메모리 현물가', source='DRAMeXchange (TrendForce)', freq='매일' if sec == 'DRAM' else '주간', use='섹터')
         n += store.put(c, f'mem:{k}', [(d, float(m.group(5).replace(',', '')))], name=f'{name} 현물가', unit=unit, diff=0, dec=3, note='세션 평균가', **meta)
         n += store.put(c, f'mem:{k}:chg', [(d, float(m.group(6)))], name=f'{name} 현물가 등락(전 세션 대비)', unit='%', diff=1, dec=2, **meta)
     m = re.search(r'DXI \| ([A-Z][a-z]{2})\.(\d+), [\d:]+ \(GMT\+8\) \| ([\d.,]+) \| (-?[\d.,]+) \((-?[\d.]+) ?%\)', t)

@@ -14,6 +14,7 @@ import pandas as pd
 import build2
 import build3
 import build4
+import build_alert
 import build_bond
 import build_ref
 import config
@@ -237,7 +238,12 @@ def main():
          ('kr:kospi', 'kr:adr20', 'kr:adr20:kospi', 'kr:adr20:kosdaq', 'kr:bblow', 'kr:rsi30', 'kr:nl', 'kr:nh', 'kr:ma60', 'kr:ma200', 'px:vix', 'vol:vix9d', 'vol:vix3m', 'vol:vix6m', 'vol:vkospi') if x in S}
     vk = S.get('vol:vkospi')
     term = {k: r(S[k].iloc[-1], 2) for k in ('vol:vix9d', 'px:vix', 'vol:vix3m', 'vol:vix6m')}
-    dump('timing.json', {'built': now, 'series': T, 'boards': B, 'term': term, 'term_date': S['vol:vix9d'].index[-1],
+    try:
+        AL = build_alert.build(S, c)                # 투기 온도계 (시장경보 건수)
+    except Exception as e:
+        AL = None
+        print(f'build: 투기 온도계 실패 — {type(e).__name__}: {e}')
+    dump('timing.json', {'built': now, 'series': T, 'boards': B, 'alert': AL, 'term': term, 'term_date': S['vol:vix9d'].index[-1],
                          'vkospi': None if vk is None else {'last': r(vk.iloc[-1], 2), 'date': vk.index[-1], 'pct': r(pct_rank(vk, 750), 0), 'n': len(vk)},
                          'now': {k: r(S[k].iloc[-1], 1) for k in ('kr:adr20', 'kr:adr20:kospi', 'kr:adr20:kosdaq', 'kr:bblow', 'kr:rsi30', 'kr:nl', 'kr:nh', 'kr:ma60', 'kr:ma200')},
                          'pct': {k: r(pct_rank(S[k], 750), 0) for k in ('kr:adr20', 'kr:bblow', 'kr:rsi30', 'kr:nl', 'kr:ma60')}, 'asof': S['kr:adr20'].index[-1]})

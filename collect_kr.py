@@ -52,6 +52,7 @@ def ecos(c, start):
 
 KOFIA_OBJ = {'credit': 'STATSCU0100000070BO', 'fund': 'STATSCU0100000060BO'}     # 신용공여 잔고 · 증시자금 추이
 KOFIA_FILE = config.ROOT / 'inputs' / 'kofia.json'
+KOFIA_OK_DAYS = 4        # 클라우드에서 직접 막혀도 자료가 이 날수 안이면 성공으로 둔다(금투협은 하루 늦게 나오고, 주말을 끼면 3~4일)
 KOFIA_EVERY = 170          # 분: 직접 부르기 간격(클라우드)
 
 
@@ -123,6 +124,9 @@ def kofia_job(c, start, full):
     except Exception as e:
         if note:                         # 파일로는 채웠다 — 성공으로 둔다
             return n, f'{note[0]} · 직접은 막힘({type(e).__name__})'
+        if cloud and have and (date.today() - date.fromisoformat(have)).days <= KOFIA_OK_DAYS:
+            # GitHub 서버는 11-27부터 금투협에 막혀 있고 맥이 하루 네 번 올려 준다 — 자료가 아직 새로우면 실패로 띄우지 않는다
+            return n, f'직접은 막힘({type(e).__name__}) · 맥 파일로 받은 자료 ~{have[5:]} 그대로'
         raise
     return n + k, f'금투협 {k}행' + (f' · {note[0]}' if note else '')
 

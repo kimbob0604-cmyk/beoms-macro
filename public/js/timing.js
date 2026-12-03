@@ -44,6 +44,38 @@
       ${verdict}</div>
     <p class="note">표본이 적은 칸(횟수 10 미만)은 우연일 수 있다. 12개월 뒤 수익률은 아직 1년이 안 지난 최근 신호를 빼고 계산한다.</p>`;
 
+  // 투기 온도계 (시장경보 건수) — build_alert.py
+  const A = D.alert;
+  if (A) {
+    const AS = A.series, wk = A.temp - A.temp5;
+    const held = A.held.map(h => `${esc(h.name)}${h.risk ? ' <b>(위험)</b>' : ''}`);
+    const tEl = document.getElementById('al-temp');
+    tEl.innerHTML = `<h2>투기 온도계 ${use('타이밍')} ${asof(A.date)} <span class="muted small">참고용</span></h2>
+      <p class="sub">투자경고·위험 걸린 종목 수(20일 평균)와 투자경고 지정예고(20일 합)가 각각 최근 3년 중 어디쯤인지(백분위)를 평균한 값. 0 = 3년 중 가장 조용, 100 = 가장 뜨거움.</p>
+      <div class="big">${num(A.temp, 0)}<small> / 100 · ${esc(A.word)} · 1주 전 ${num(A.temp5, 0)}</small></div>
+      ${MU.parts(Object.fromEntries(Object.entries(A.parts).map(([k, x]) => [`${k} ${num(x.v, k.includes('평균') ? 1 : 0)}`, x.p])), 'hi')}
+      <div class="read">지금 읽으면 — 온도 <b>${num(A.temp, 0)}</b>${wk >= 10 ? `, 1주 사이 <b>${num(wk, 0)}</b> 올랐다` : wk <= -10 ? `, 1주 사이 ${num(-wk, 0)} 식었다` : ''}. ${A.temp >= A.hot ? `<b>${A.hot} 위</b>: 테마 과열이 최근 3년 중 가장 넓게 번진 구간이다. 다만 아래 과거 근거처럼 <b>파는 신호는 아니었다</b>` : A.temp >= 80 ? '뜨거운 편이지만 과열 기준(90)은 아니다' : A.temp < 20 ? '경보가 드문 조용한 장 — 테마 쏠림이 없다' : '보통 수준'}.
+        ${A.date} 하루: 경고 <b>${A.today['경고']}</b> · 위험 ${A.today['위험']} · 투자주의 ${A.today['주의']} · 지정예고 ${A.today['지정예고']} · 단기과열 ${A.today['단기과열']}.</div>
+      <p class="note">투자경고·위험 중 (${held.length}): ${held.join(', ') || '없음'}</p><div class="ch"></div>`;
+    MChart.line(tEl.querySelector('.ch'), { series: [{ name: '투기 온도', d: AS.d, v: AS.temp }, { name: '코스닥', d: AS.d, v: AS.kosdaq, axis: 'r', color: 'var(--c5)', width: 1.2 }], hlines: [{ y: A.hot, label: String(A.hot) }, { y: 20, label: '20' }], dec: 0, decR: 0, height: 220 });
+
+    const cEl = document.getElementById('al-count');
+    cEl.innerHTML = `<h2>경보 건수 추이 ${use('타이밍')} ${asof(A.date)}</h2><p class="sub">막대 = 그날 투자경고·위험이 걸려 있던 종목 수, 선 = 투자경고 지정예고 20일 합. 최근 3년.</p>
+      <div class="read">지금 읽으면 — 경고·위험 종목 20일 평균 <b>${num(A.parts['투자경고·위험 종목 수 (20일 평균)'].v, 1)}</b>개(3년 백분위 ${A.parts['투자경고·위험 종목 수 (20일 평균)'].p}), 지정예고 20일 합 <b>${num(A.parts['투자경고 지정예고 (20일 합)'].v, 0)}</b>건(3년 백분위 ${A.parts['투자경고 지정예고 (20일 합)'].p}).
+        3년 중 가장 많았던 때는 ${esc(A.max.w_peak_d)} 경고 20일 평균 ${num(A.max.w_peak, 1)}개. 지정예고가 먼저 늘고 경고가 뒤따르므로 예고 선이 꺾이는지를 먼저 본다.</div><div class="ch"></div>`;
+    MChart.line(cEl.querySelector('.ch'), { zero: true, series: [{ name: '경고·위험 종목 수', d: AS.d, v: AS.warn, bars: true, color: 'var(--u-timing)' }, { name: '지정예고 20일 합', d: AS.d, v: AS.n20, axis: 'r', color: 'var(--c5)', width: 1.4 }], dec: 0, decR: 0, height: 220 });
+
+    const E = A.ev, ck = A.check;
+    const ckTxt = ck.map(x => `${x.name}은 4개 기간 중 <b>${x.all}개</b>(2025년 전만 보면 ${x.pre25}개, ${x.n_pre25}번)`).join(', ');
+    const sell = ck.every(x => x.pre25 <= 1);
+    document.getElementById('al-ev').innerHTML = `<h2>과거 근거 — 투기 온도 ${A.hot} 이상 뒤 코스닥·코스피 ${use('타이밍')}</h2>
+      <p class="sub">${esc(A.since)} 이후. 온도가 ${A.hot} 이상으로 새로 올라선 날(20거래일 안의 반복은 한 번으로) 뒤의 수익률. 아래 두 줄은 온도를 이루는 두 항목 각각이 3년 중 상위 5%에 든 날.</p>
+      ${MU.evidence([[`온도 ${A.hot} 이상 → 코스닥`, E['kr:kosdaq']], [`온도 ${A.hot} 이상 → 코스피`, E['kr:kospi']], ['경고·위험 종목 수 상위 5% → 코스닥', E.warn], ['지정예고 20일 합 상위 5% → 코스닥', E.notice]], '코스닥·코스피')}
+      <div class="read">지금 읽으면 — 중앙값으로 아무 날보다 나았던 기간은 ${ckTxt}. ${sell ? '뜨거울 때 뒤 수익률이 아무 날보다 나빴다 — 비중 축소 신호 후보' : '<b>온도가 높다고 판 것은 이기지 못했다.</b> 경보는 강한 장에서 늘어나서 과열이 바로 고점을 뜻하지 않았다'}.
+        그래서 과열 신호판에는 넣지 않고 <b>참고용</b>으로만 둔다. 평균은 2025~26년 급등 몇 번에 크게 끌려가므로 오른 비율·중앙값을 같이 본다.</div>
+      <p class="note">2007~2011년은 규정이 지금과 달라(투자주의가 하루 40건대) 근거 계산에서 뺐다. 상장 종목 수 증가는 3년 이동창 백분위로만 맞춘다.</p>`;
+  }
+
   // 공탐지수
   if (F) {
     const meter = v => `<div class="meter"><i style="left:${v}%"></i><span style="left:12%">극단 공포</span><span style="left:50%">중립</span><span style="left:88%">극단 탐욕</span></div>`;
