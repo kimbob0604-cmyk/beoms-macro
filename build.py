@@ -239,7 +239,7 @@ def main():
     vk = S.get('vol:vkospi')
     term = {k: r(S[k].iloc[-1], 2) for k in ('vol:vix9d', 'px:vix', 'vol:vix3m', 'vol:vix6m')}
     try:
-        AL = build_alert.build(S, c)                # 투기 온도계 (시장경보 건수)
+        AL = build_alert.build(S, c, M)                # 투기 온도계 (시장경보 건수)
     except Exception as e:
         AL = None
         print(f'build: 투기 온도계 실패 — {type(e).__name__}: {e}')
@@ -280,7 +280,7 @@ def main():
     for k in REGIONS:
         s = S[k].dropna()
         reg.append({'k': k, 'name': M[k]['name'], 'date': s.index[-1], **{n: r((s.iloc[-1] / s.iloc[-1 - d] - 1) * 100, 1) for n, d in (('w1', 5), ('m1', 21), ('m3', 63), ('m6', 126))}})
-    dump('sector.json', {'built': now, 'ratios': rat, 'regions': reg})
+    dump('sector.json', {'built': now, 'ratios': rat, 'regions': reg, 'alert': AL and {'sectors': AL['sectors'], 'date': AL['date']}})
 
     # 페어용 계열 + 목록
     cat = []

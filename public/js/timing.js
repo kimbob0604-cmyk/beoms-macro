@@ -74,6 +74,23 @@
       <div class="read">지금 읽으면 — 중앙값으로 아무 날보다 나았던 기간은 ${ckTxt}. ${sell ? '뜨거울 때 뒤 수익률이 아무 날보다 나빴다 — 비중 축소 신호 후보' : '<b>온도가 높다고 판 것은 이기지 못했다.</b> 경보는 강한 장에서 늘어나서 과열이 바로 고점을 뜻하지 않았다'}.
         그래서 과열 신호판에는 넣지 않고 <b>참고용</b>으로만 둔다. 평균은 2025~26년 급등 몇 번에 크게 끌려가므로 오른 비율·중앙값을 같이 본다.</div>
       <p class="note">2007~2011년은 규정이 지금과 달라(투자주의가 하루 40건대) 근거 계산에서 뺐다. 상장 종목 수 증가는 3년 이동창 백분위로만 맞춘다.</p>`;
+
+    // 번진 정도 (3단계): 경고·위험 종목 시총 비중 + 시총 100위 안 종목에 붙은 경보 + 몰린 업종
+    const P = A.spread, SC = A.sectors;
+    const sEl = document.getElementById('al-spread');
+    if (P) {
+      const big = P.big.map(b => `${esc(b.name)}(${b.rank}위 · ${esc(b.kind)} ${esc(MU.md(b.date))})`);
+      const secs = SC.top.slice(0, 3).map(x => `${esc(x.sector)} ${x.n}`);
+      sEl.innerHTML = `<h2>번진 정도 — 대형주까지 왔나 ${use('타이밍')} ${asof(P.date)} <span class="muted small">참고용</span></h2>
+        <p class="sub">투자경고·위험이 걸린 종목의 시총 합 ÷ 코스피+코스닥 시총. 건수가 중소형 테마 위주인지, 시장을 끌고 가는 대형주까지 번졌는지를 본다. 종목 시총은 ${esc(P.since)}부터만 있다.</p>
+        <div class="big">${num(P.last, 2)}%<small> · 최고 ${num(P.max, 2)}% (${esc(P.max_d)})</small></div>
+        <div class="read">지금 읽으면 — 경고·위험 종목 시총이 전체의 <b>${num(P.last, 2)}%</b>. ${P.last >= 5 ? '<b>대형주까지 경고가 걸렸다</b> — 과열이 시장 중심으로 번진 상태' : P.last >= 1 ? '중형주 일부까지 번졌다' : '중소형 테마에 머물러 있다'}.
+          최근 20거래일 시총 ${100}위 안 종목에 붙은 경보: ${big.length ? `<b>${big.join(', ')}</b>` : '없음'}.
+          경보 몰린 업종(경고·위험 지정과 지정예고 ${SC.n}종목): ${secs.join(' · ') || '–'}.</div>
+        <div class="ch"></div>
+        <p class="note">2025-12 최고치는 SK하이닉스·두산에너빌리티·한화에어로스페이스·SK스퀘어가 함께 투자경고였던 때다. 대형주 경고는 급등 뒤 기계적으로 붙는 것이라 그 자체로 고점 신호는 아니다 — 기록이 1년 남짓이라 과거 근거는 아직 계산하지 않는다.</p>`;
+      MChart.line(sEl.querySelector('.ch'), { zero: true, series: [{ name: '경고·위험 시총 비중 %', d: P.d, v: P.v, bars: true, color: 'var(--u-timing)' }, { name: '코스닥', d: AS.d, v: AS.kosdaq, axis: 'r', color: 'var(--c5)', width: 1.2 }], dec: 1, decR: 0, height: 200, from: P.since });
+    } else sEl.hidden = true;
   }
 
   // 공탐지수

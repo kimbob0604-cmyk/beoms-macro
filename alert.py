@@ -367,6 +367,7 @@ def report_text(T, S, shots, now, tag='', link=True):
         j(f"신용잔고 {move('kr:credit', 2, '조', 'pct')}" if series('kr:credit') else '', f"반대매매 비중 {move('kr:forced_pct', 1, '%')}" if series('kr:forced_pct') else '', f"반대매매 3년 상위 {num(100 - rank)}%" if rank is not None else ''),
         j(f"CTA 추정 주식 {move('cta:eq', 0, '%')}" if series('cta:eq') else '', f"변동성 제어 노출 {move('cta:volctl', 0, '%')}" if series('cta:volctl') else ''),
         j(f"DIX {move('flow:dix', 1, '%')}" if series('flow:dix') else '', f"GEX {move('flow:gex', 2)}" if series('flow:gex') else '')])
+    sec('시장경보', al_lines())       # 2026-12-03 투기 온도계 (docs/market-alert-plan.md §3 F)
     sec('크레딧·유동성', [
         j(f"하이일드 스프레드 {move('fred:hy_oas', 2, '%p')}" if series('fred:hy_oas') else '', f"CCC {move('fred:ccc_oas', 2, '%p')}" if series('fred:ccc_oas') else ''),
         j(f"AI 크레딧 스트레스 {move('credit:ai_stress')}" if series('credit:ai_stress') else ''),
@@ -389,6 +390,28 @@ def report_text(T, S, shots, now, tag='', link=True):
         L += ['', f'<a href="{SITE}">사이트에서 보기</a>']
     text = '\n'.join(L)
     return text if len(text) <= 4000 else text[:3990] + '…'
+
+
+def al_lines():
+    """시장경보 한 줄(투기 온도계, build_alert.py) — 정기 보고용"""
+    A = _j('timing.json').get('alert') or {}
+    if A.get('temp') is None:
+        return []
+    P = A.get('spread') or {}
+    top = ', '.join(x['sector'] for x in ((A.get('sectors') or {}).get('top') or [])[:2])
+    return [f"투기 온도 <b>{num(A['temp'])}</b> ({esc(A.get('word') or '')}, 1주 전 {num(A.get('temp5'))}) · 투자경고 {num(A['today'].get('경고'))} · 지정예고 20일 합 {num(A['parts']['투자경고 지정예고 (20일 합)']['v'])}"
+            + (f" · 경고 종목 시총 {num(P.get('last'), 2)}%" if P else ''),
+            *([f"<i>경보 몰린 업종: {esc(top)} · 시총 100위 안 경보: {esc(', '.join(b['name'] for b in P['big'][:3]))}</i>"] if P.get('big') else [f'<i>경보 몰린 업종: {esc(top)}</i>'] if top else [])]
+
+
+def al_signal_text(now, tag=''):
+    """수시 알림: 투기 온도가 90 위로 새로 올라섰을 때"""
+    A = _j('timing.json').get('alert') or {}
+    ev = (A.get('ev') or {}).get('kr:kosdaq') or {}
+    m6 = ev.get('6개월') or {}
+    return '\n'.join([head(now, tag), '', f"<b>투기 온도 {A.get('hot', 90)} 위로 (새로 올라섬)</b> → {num(A.get('temp'))} (1주 전 {num(A.get('temp5'))})", *al_lines(),
+                      f"<i>투자경고·지정예고가 최근 3년 중 가장 많은 구간 — 테마 과열이 넓게 번졌다. 다만 과거 {ev.get('n', '–')}번 뒤 코스닥 6개월 평균 {num(m6.get('mean'), 1, True)}% (아무 날 {num(m6.get('base'), 1, True)}%) — 파는 신호로 쓰기엔 근거가 약했다</i>",
+                      '', f'<a href="{SITE}timing.html">타이밍 탭에서 보기</a>'])
 
 
 def signal_text(T, new_b, new_h, now, tag=''):
@@ -444,12 +467,16 @@ def main():
 
     # 1) 수시: 새로 켜진 신호
     prev = kv(c, 'sig_on')
-    cur = {'bottom': T['bottom']['on'], 'hot': T['hot']['on']}
+    A = _j('timing.json').get('alert') or {}
+    cur = {'bottom': T['bottom']['on'], 'hot': T['hot']['on'], 'al_hot': A.get('temp') is not None and A['temp'] >= A.get('hot', 90)}
     new_b = [x for x in cur['bottom'] if prev and x not in prev.get('bottom', [])]
     new_h = [x for x in cur['hot'] if prev and x not in prev.get('hot', [])]
     jobs = []
     if new_b or new_h:
         jobs.append(('signal', signal_text(T, new_b, new_h, now, tag), [('timing', 'c-count', '바닥 신호 개수'), ('timing', 'c-adr', 'ADR (20일)')]))
+    # 1-1) 수시: 투기 온도가 90 위로 새로 올라섬 (처음 기억할 때·이미 위에 있던 때는 보내지 않는다)
+    if prev and prev.get('al_hot') is False and cur['al_hot']:
+        jobs.append(('al', al_signal_text(now, tag), []))
     # 1-2) 수시: 미국 단기자금 경색(SOFR − IORB ≥ +10bp 또는 SRF 이용 ≥ 100억$) — 같은 날 같은 항목은 한 번만
     la = [a for a in (_j('bond.json').get('alerts') or []) if not c.execute('SELECT 1 FROM alerted WHERE key=?', (f'liq:{a}',)).fetchone()]
     if la:

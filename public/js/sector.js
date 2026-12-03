@@ -26,6 +26,14 @@
 
   // 지역
   const reg = [...D.regions].sort((a, b) => (b.m1 ?? -99) - (a.m1 ?? -99));
+  // 경보 몰린 업종 (투기 온도계 3단계 — build_alert.sectors)
+  const AL = D.alert && D.alert.sectors, aEl = document.getElementById('al-sec');
+  if (AL && AL.top.length) {
+    aEl.innerHTML = `<h2>경보 몰린 업종 ${use('섹터')} ${use('타이밍')} ${asof(D.alert.date)}</h2>
+      <p class="sub">최근 20거래일(${esc(MU.md(AL.since))}~) 투자경고·위험 지정과 지정예고가 붙은 ${AL.n}종목의 업종. 테마 과열이 어디서 나는지 본다. 온도는 타이밍 탭.</p>
+      <div class="read">지금 읽으면 — ${AL.top.map(x => `<b>${esc(x.sector)} ${x.n}</b> <span class="muted small">(${x.names.map(esc).join(', ')}${x.n > x.names.length ? ' …' : ''})</span>`).join(' · ')}</div>`;
+  } else aEl.hidden = true;
+
   document.getElementById('regions').innerHTML = `<h2>지역·지수 수익률 ${use('섹터')} ${use('흐름')}</h2><p class="sub">1개월 수익률 순. 나스닥·대만 강세 = AI·반도체, 상하이·항셍 강세 = 중국 소비·소재, 러셀 강세 = 위험선호 확산.</p>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>지수</th><th>1주</th><th>1개월</th><th>3개월</th><th>6개월</th><th>기준일</th></tr></thead>
     <tbody>${reg.map(r => `<tr><td>${esc(r.name)}</td><td>${chg(r.w1, false, 1)}</td><td class="b">${chg(r.m1, false, 1)}</td><td>${chg(r.m3, false, 1)}</td><td>${chg(r.m6, false, 1)}</td><td class="muted small">${esc(MU.md(r.date))}</td></tr>`).join('')}</tbody></table></div>`;

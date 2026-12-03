@@ -75,24 +75,27 @@ def krx_topup(last):
     c = store.connect()
     seed.schema(c)
     k = config.key('KRX_API_KEY')
-    have = {r[0] for r in c.execute('SELECT date FROM kr_px WHERE date>? GROUP BY date HAVING count(tv)>0', (last,))}      # 거래대금까지 받은 날만 '받았음' (대시보드에서 옮긴 최근 날은 거래대금이 없다 → KRX 로 다시 채운다)
+    # 거래대금까지 받은 날만 '받았음' (대시보드에서 옮긴 최근 날은 거래대금이 없다 → KRX 로 다시 채운다).
+    # 두 시장이 다 들어온 날만 — 2026-12-01 은 코스피 요청만 시간 초과로 빠진 채 코스닥만 저장돼 다시 받지 않았다
+    have = {r[0] for r in c.execute("SELECT p.date FROM kr_px p JOIN kr_name n USING(code) WHERE p.date>? GROUP BY p.date HAVING count(p.tv)>0 AND sum(n.market='KOSPI')>0 AND sum(n.market='KOSDAQ')>0", (last,))}
     d = date.fromisoformat(last) + timedelta(days=1)
     num = lambda v: float(str(v).replace(',', '')) if v not in (None, '', '-') else None
     while k and d <= date.today():
         if d.weekday() < 5 and d.isoformat() not in have:
-            rows, nm = [], []
+            rows, nm, got = [], [], 0
             for ep, mkt in (('sto/stk_bydd_trd', 'KOSPI'), ('sto/ksq_bydd_trd', 'KOSDAQ')):
                 try:
                     j = requests.get(f'https://data-dbg.krx.co.kr/svc/apis/{ep}', headers={'AUTH_KEY': k}, params={'basDd': d.strftime('%Y%m%d')}, timeout=30).json()
                 except Exception:
                     j = {}
+                got += bool(j.get('OutBlock_1'))
                 for x in j.get('OutBlock_1', []):
                     cl = num(x.get('TDD_CLSPRC'))
                     if cl:
                         rows.append((d.isoformat(), x['ISU_CD'], cl, num(x.get('FLUC_RT')), (num(x.get('MKTCAP')) or 0) / 1e8, num(x.get('ACC_TRDVOL')), (num(x.get('ACC_TRDVAL')) or 0) / 1e8))
                         nm.append((x['ISU_CD'], x.get('ISU_NM') or x['ISU_CD'], mkt))
                 time.sleep(0.15)
-            if rows:
+            if rows and got == 2:          # 한 시장만 받았으면 저장하지 않고 다음 차례에 둘 다 다시 (반쪽 날은 폭 지표를 틀리게 만든다)
                 c.executemany('INSERT OR REPLACE INTO kr_px (date, code, close, chg, mcap, volume, tv) VALUES (?,?,?,?,?,?,?)', rows)
                 c.executemany('INSERT OR IGNORE INTO kr_name VALUES (?,?,?)', nm)      # 새로 상장한 종목의 이름 (이미 있는 이름은 그대로)
                 c.commit()
