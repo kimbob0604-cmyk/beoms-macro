@@ -1,0 +1,28 @@
+{
+  "_설명": "펀딩숏 페어 구성 (build_short.py 가 읽는다). 다리(leg)는 codes(국내 6자리 종목, 같은 비중 바스켓) 또는 index(macro.db series key) 중 하나. loan = 그 시장의 대차잔고 주수 계열. draft=true 면 화면에 '초안, 검수 필요'로 표시.",
+  "pairs": [
+    {
+      "id": "mem_optic",
+      "name": "메모리 ÷ 광통신·네오클라우드",
+      "note": "메모(펀딩숏 예): 메모리를 팔아 광통신·네오클라우드를 산다. 오르면 메모리 쪽이 강함",
+      "a": {"name": "메모리", "codes": ["005930", "000660"]},
+      "b": {"name": "광통신·네오클라우드", "draft": true,
+            "codes": ["010170", "138080", "069540", "380540", "046970", "388790", "093320", "181710"],
+            "draft_note": "국내 상장 대용 초안 — 광통신(대한광통신·오이솔루션·빛과전자·옵티코어·우리로·라이콤) + 네오클라우드 대용(케이아이엔엑스 IDC·NHN GPU 클라우드). 검수 필요"}
+    },
+    {
+      "id": "kospi_kosdaq",
+      "name": "KOSPI ÷ KOSDAQ",
+      "note": "대형주 지수 대 중소형·성장 지수. 오르면 KOSPI 쪽이 강함",
+      "a": {"name": "KOSPI", "index": "kr:kospi", "loan": "drv:loan_kospi_sh"},
+      "b": {"name": "KOSDAQ", "index": "kr:kosdaq", "loan": "drv:loan_kosdaq_sh"}
+    },
+    {
+      "id": "mem_kosdaq",
+      "name": "전닉 ÷ KOSDAQ",
+      "note": "삼성전자·SK하이닉스(같은 비중) 대 KOSDAQ. 오르면 전닉 쏠림",
+      "a": {"name": "전닉", "codes": ["005930", "000660"]},
+      "b": {"name": "KOSDAQ", "index": "kr:kosdaq", "loan": "drv:loan_kosdaq_sh"}
+    }
+  ]
+}

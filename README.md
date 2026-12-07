@@ -113,6 +113,25 @@ python3 alert.py --dry                # 텔레그램으로 보낼 내용 미리 
 - **비밀값**(직접 등록): `KRX_API_KEY` · `FRED_KEY` · `ECOS_KEY` · `KIS_APP_KEY` · `KIS_APP_SECRET` · `MACRO_PASS` · `MACRO_DB_PASS`. 알림: `MACRO_TG_ENABLED=1` · `MACRO_TG_TOKEN` · `MACRO_TG_CHAT`. 맥에서 `sync.py`·`site_crypt.py` 를 쓰려면 이 폴더 `.env` 에도 두 암호를 적는다.
 - 남은 순서: 비밀값 등록(`gh secret set <이름> -R kimbob0604-cmyk/beoms-macro`) + 이 폴더 `.env` 에 `MACRO_PASS`·`MACRO_DB_PASS` → 맥에서 `sync.py push` → 워크플로 `dry` 로 출처 시험 → 실제 실행·배포 확인 → 맥 예약 작업 끄기 → 알림 봇·방 정해 켜기.
 
+## 운용 일지 (2026-11-28~, 맥 전용) — 위클리 개편 계획: `~/Beom's Dashboard/docs/weekly-workflow-plan.md`
+
+개인 기록은 전부 `private/`(git 제외)에 둔다. 이 저장소가 공개라서다.
+
+```bash
+python3 journal.py add --due 2026-12-04 --kind 이벤트 --text "..." --cond "idx:KOSPI >= 5392"   # 판단 로그
+python3 journal.py auto && python3 journal.py md --from 2026-11-30 --to 2026-12-06            # 채점 초안 → 위클리 부록 B
+python3 journal.py grade J0001 오답 "11/27 바닥 신호 2개"                                       # 판정은 사람이
+python3 paper.py set 2026-11-28 000660 10 "이유"     # 모의 롱온리 펀드: 판단일 코드 목표%(0~100, 0 청산, 숏 없음), 다음 거래일 시가 체결
+python3 paper.py stance 2026-11-28 "중립"            # 그 주 기조 (매매 없이도 남김, 위클리 표 위에 나옴)
+python3 paper.py neutral 2026-11-28                  # BM 비중 그대로 (KODEX 200·KODEX 코스닥150)
+python3 paper.py md && python3 paper.py chart        # 위클리 2절 표·차트: 혼합 BM 대비 초과수익, 편입비, OW/UW, 액티브 셰어
+python3 yri.py capture                               # 야데니 차트 개인 공부용 캡처 (공유·배포 금지, yri.py 도 git 제외)
+```
+
+- 판단 로그 조건 값: `idx:KOSPI`(대시보드 history.db), macro.db series key(`px:vix`, `kr:forced_pct`…), `board:bottom`·`board:hot`(timing.json). 숫자 조건은 자동 초안만 내고 판정은 `grade`.
+- 모의 펀드(롱온리)는 시작일(2026-11-30) 이전·마지막 장 이전 판단을 받지 않는다(사후 편향 방지). 목표 합계 100% 초과·음수는 거부. BM = KOSPI200 94 · KOSDAQ150 6 (구성 종목 시총 비중). 지수 시가·종가: K200 네이버, KQ150 KRX Open API. 종목은 history.db, 없으면 네이버 일봉. BM 종목 비중은 KBJ 의 KODEX 200·KODEX 코스닥150 PDF(`private/paper/pdf/` 캐시). 비용 편도 15bp.
+- 로컬 값이 최신이어야 채점이 맞다: `python3 sync.py pull && python3 run_daily.py --build` 먼저.
+
 ## 차트북 (야데니식 다시 그리기, 2026-11-28~)
 
 야데니 'Selected Daily Markets' 의 **그림 방식만** 따와 공개 시세(야후·FRED)로 직접 그린다. 원본 이미지는 쓰지 않는다.
@@ -130,3 +149,12 @@ gh workflow run daily.yml -f chartbook=true # 클라우드에서 미리보기
 - 평일: 글(17개 한 줄씩 + 그날 일어난 것) + **일이 생긴 차트만**(S&P500 은 늘, 3~6장). 토·일: 전부(위클리 차트북).
 - '일이 생긴 것': 50·200일선 돌파(그 전 10일 중 8일 넘게 반대편이었을 때만), 골든·데드크로스, 1년 최고·최저(지난 10일 안에 없었을 때), 하루 움직임이 평소(1년 표준편차)의 2.5배 넘음, 조정·약세장 진입·끝. 지난 130거래일에 돌려 보니 하루 평균 1.7장.
 - 가격은 배당 조정 없는 종가(가격 지수끼리 비교). 클라우드에는 한글 글꼴이 없어 그릴 때 `fonts-nanum` 을 한 번 깐다.
+
+## 숏커버·펀딩숏 탭 + 모의 포트 규율 (2026-12-08) — 계획 `~/Beom's Dashboard/docs/memo-roadmap.md` S4
+
+- `short.html`(`public/js/short.js`) ← `public/data/short.json` ← `build_short.py`(계산 `short_calc.py`, 테스트 `tests/test_short_calc.py`). `run_daily.py` 가 `build.py` 뒤에 부른다(`build.py` 가 catalog 를 새로 쓴 뒤 바스켓 계열 `s/fs_*.json` 을 더한다).
+- 시장 숏커버 진행률 = (대차잔고 1년 고점 − 지금) ÷ (고점 − 고점 앞 1년의 바닥). 30% 아래 초입 · 70% 위 대부분 끝남. 옆에 지수 저점 대비 상승률과 이익 추정 1개월 변화(범스보드 growth 파일 — 클라우드에서 혼자 돌 때는 '자료 없음').
+- 종목·업종 칸은 공매도 잔고가 아니라 20일 공매도 거래 비중이다(`short_daily` 에 잔고가 없다). 미국(FINRA)과 시장 대차잔고만 진짜 잔고.
+- 펀딩숏 페어: `inputs/short_pairs.json` 구성대로 가격비·60일 z. 광통신·네오클라우드 바스켓은 국내 대용 초안(검수 전). 구성을 바꾸면 `public/js/pair.js` 의 기본 페어 버튼 키도 같이 고친다.
+- 모의 롱온리 규율(`paper.py`): 평단 대비 −10% '틀린 매매' 표시, 신고가 유지 여부, 매도 사유 둘(`set --why 틀렸다|"더 좋은 게 나왔다"`, `tag T000N 사유`). 숫자는 `private/` 에만 있고 `short.json` 에는 규율 문장만 싣는다.
+

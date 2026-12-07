@@ -13,7 +13,9 @@
     ['나스닥 vs 연준 순유동성', 'px_ndx', 'fred_netliq'], ['반도체 ETF vs AI 크레딧 스트레스', 'px_smh', 'credit_ai_stress'], ['KOSPI vs 한국판 공탐지수', 'kr_kospi', 'sent_krfg'], ['S&P500 vs DIX', 'px_spx', 'flow_dix'],
     ['S&P500 vs 위험선호 지수', 'px_spx', 'ib_rai'], ['S&P500 vs CTA 추정 포지션', 'px_spx', 'cta_spx'], ['KOSPI vs CTA 추정 포지션', 'kr_kospi', 'cta_kospi'], ['KOSPI vs 대차잔고', 'kr_kospi', 'drv_loan_sh'],
     ['KOSPI vs 선물 베이시스', 'kr_kospi', 'drv_k200_basis'], ['KOSPI vs 옵션 풋콜', 'kr_kospi', 'drv_k200_pc_vol'], ['원/달러 vs 통화 스왑 대용', 'px_usdkrw', 'drv_swap_basis'], ['전세계 주식 vs 글로벌 폭', 'px_acwi', 'ib_gb_a200'],
-    ['코스닥 vs 투기 온도', 'kr_kosdaq', 'al_temp'], ['투자경고 종목 수 vs 코스닥 신용잔고', 'al_all_warn', 'kr_credit_kosdaq'], ['KOSPI vs 경고 종목 시총 비중', 'kr_kospi', 'al_cap_pct']];
+    ['코스닥 vs 투기 온도', 'kr_kosdaq', 'al_temp'], ['투자경고 종목 수 vs 코스닥 신용잔고', 'al_all_warn', 'kr_credit_kosdaq'], ['KOSPI vs 경고 종목 시총 비중', 'kr_kospi', 'al_cap_pct'],
+    // 펀딩숏 (숏커버·펀딩숏 탭, 바스켓은 build_short.py 가 inputs/short_pairs.json 대로 만든다)
+    ['메모리 vs 광통신·네오클라우드', 'fs_000660_005930', 'fs_010170_046970_069540_093320_138080_181710_380540_388790'], ['KOSPI vs KOSDAQ', 'kr_kospi', 'kr_kosdaq'], ['전닉 vs KOSDAQ', 'fs_000660_005930', 'kr_kosdaq']];
   const PERIODS = [['6개월', 126], ['1년', 252], ['3년', 756], ['전체', 99999]];
   const q = new URLSearchParams(location.search);
   const st = { a: q.get('a') || 'kr_000660', b: q.get('b') || 'px_cxmt', p: +(q.get('p') || 252) };

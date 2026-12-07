@@ -24,13 +24,13 @@ def main():
     jobs = [] if '--build' in sys.argv else JOBS
     bad = 0
     with log.open('a', encoding='utf-8') as f:
-        for name, cmd in [*jobs, ('build', ['build.py'])]:
+        for name, cmd in [*jobs, ('build', ['build.py']), ('build_short', ['build_short.py'])]:   # build_short 는 build 뒤 (build 가 catalog 를 새로 쓴 뒤 바스켓 계열을 더한다)
             f.write(f'\n[{datetime.now():%H:%M:%S}] {name}\n')
             f.flush()
             r = subprocess.run([sys.executable, *cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
             if r.returncode:
                 bad += 1
-                if name != 'build':       # 수집 실패를 기록 (build 가 status.json 에 싣는다)
+                if not name.startswith('build'):       # 수집 실패를 기록 (build 가 status.json 에 싣는다)
                     import store
                     store.log(store.connect(), name, False, f'종료 코드 {r.returncode}')
             print(f'{name}: {"정상" if not r.returncode else f"실패({r.returncode})"}')
