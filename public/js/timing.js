@@ -56,7 +56,7 @@
       ${MU.parts(Object.fromEntries(Object.entries(A.parts).map(([k, x]) => [`${k} ${num(x.v, k.includes('평균') ? 1 : 0)}`, x.p])), 'hi')}
       <div class="read">지금 읽으면 — 온도 <b>${num(A.temp, 0)}</b>${wk >= 10 ? `, 1주 사이 <b>${num(wk, 0)}</b> 올랐다` : wk <= -10 ? `, 1주 사이 ${num(-wk, 0)} 식었다` : ''}. ${A.temp >= A.hot ? `<b>${A.hot} 위</b>: 테마 과열이 최근 3년 중 가장 넓게 번진 구간이다. 다만 아래 과거 근거처럼 <b>파는 신호는 아니었다</b>` : A.temp >= 80 ? '뜨거운 편이지만 과열 기준(90)은 아니다' : A.temp < 20 ? '경보가 드문 조용한 장 — 테마 쏠림이 없다' : '보통 수준'}.
         ${A.date} 하루: 경고 <b>${A.today['경고']}</b> · 위험 ${A.today['위험']} · 투자주의 ${A.today['주의']} · 지정예고 ${A.today['지정예고']} · 단기과열 ${A.today['단기과열']}.</div>
-      <p class="note">투자경고·위험 중 (${held.length}): ${held.join(', ') || '없음'}</p><div class="ch"></div>`;
+      <p class="note">투자경고·위험 중 (${held.length}): ${held.join(', ') || '없음'} · 종목별 해제·지정 문턱 가격은 <a class="lnk" href="alert.html">시장경보 계산기</a></p><div class="ch"></div>`;
     MChart.line(tEl.querySelector('.ch'), { series: [{ name: '투기 온도', d: AS.d, v: AS.temp }, { name: '코스닥', d: AS.d, v: AS.kosdaq, axis: 'r', color: 'var(--c5)', width: 1.2 }], hlines: [{ y: A.hot, label: String(A.hot) }, { y: 20, label: '20' }], dec: 0, decR: 0, height: 220 });
 
     const cEl = document.getElementById('al-count');
