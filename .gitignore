@@ -9,3 +9,7 @@ _site/
 db/sync.json
 _snap/
 _chartbook/
+
+# 개인 공부·운용 일지 (야데니 캡처, 판단 로그, 모의 펀드) — 공개 저장소에 올리지 않음
+private/
+yri.py
