@@ -1,11 +1,13 @@
-// 시장경보 계산기: 종목별 해제·지정·정지 문턱 가격 (alert_calc.py → data/alert_calc.json)
+// 시장경보 계산기: 종목별 해제·지정·정지 문턱 가격 + 오늘 투자주의 (alert_calc.py → data/alert_calc.json)
+// 시장경보 탭(alert.html: sum·list·caution·rules)과 타이밍 탭(timing.html: alc-sum·alc-list·alc-caution) 둘 다 이 파일로 그린다
 (async () => {
-  MU.shell('alert');
+  const P = document.getElementById('alc-list') ? 'alc-' : '';
+  if (!P) MU.shell('alert');
   const { num, esc, md, pm } = MU;
   let D;
-  try { D = await MU.get('alert_calc.json'); } catch (e) { return MU.fail(e); }
-  MU.built(D.built);
-  const $ = id => document.getElementById(id);
+  try { D = await MU.get('alert_calc.json'); } catch (e) { return P ? null : MU.fail(e); }
+  if (!P) MU.built(D.built);
+  const $ = id => document.getElementById(P + id);
   const won = v => v == null ? '–' : `${num(v, 0)}원`;
   const MODE = { pre: '장 시작 전 — 판단일이 오늘이면 오늘 종가로 정해진다', live: '장중 — 오늘 값은 지금 가격(잠정)', final: '장 마감 뒤 — 오늘 종가 확정', closed: '휴장일 — 다음 거래일 종가로 판단' };
   const REL = k => k === 'release_warn' || k === 'release_risk';
@@ -61,7 +63,7 @@
   const moves = L.filter(x => x.result === 'release' || x.result === 'designate');
   const near = L.filter(x => !moves.includes(x) && x.dist != null && Math.abs(x.dist) <= 5);
   const pill = x => { const v = verdict(x); return `<span class="pill"><b>${esc(x.name)}</b> <span class="tag ${v.tag}">${esc(v.t)}</span></span>`; };
-  $('sum').innerHTML = `<h2>오늘 판정 <span class="asof">${esc(md(D.today))} · ${esc(MODE[D.mode] || D.mode)}</span></h2>
+  if ($('sum')) $('sum').innerHTML = `<h2>${P ? '종목별 시장경보 — 오늘 판정' : '오늘 판정'} <span class="asof">${esc(md(D.today))} · ${esc(MODE[D.mode] || D.mode)}</span></h2>
     <div class="kpis">${ORDER.map(k => `<div><span>${esc(by[k][0]?.label || { release_warn: '투자경고 해제 심사', release_risk: '투자위험 해제 심사', halt: '매매거래정지 심사', risk_notice: '투자위험 지정 심사', notice: '투자경고 지정 심사', rewarn: '해제 뒤 재지정 심사' }[k])}</span><b>${by[k].length}</b></div>`).join('')}</div>
     <div class="read">${moves.length ? `<b>다음 거래일(${esc(md(D.next))}) 바뀔 것 ${moves.length}종목</b>${D.mode === 'final' ? '' : ' (지금 값 기준 잠정)'}: ${moves.map(pill).join(' ')}` : `지금 값으로는 다음 거래일(${esc(md(D.next))}) 바뀌는 종목이 없다.`}
       ${near.length ? `<br>문턱까지 5% 안: ${near.map(x => `<span class="pill"><b>${esc(x.name)}</b> <span class="small">${esc(REL(x.kind) ? '해제' : '지정')}까지 ${pm(x.dist, 1)}</span></span>`).join(' ')}` : ''}</div>
@@ -73,26 +75,50 @@
     const rows = ORDER.map(k => {
       const xs = by[k].filter(x => !q || x.name.includes(q) || x.code === q);
       if (!xs.length) return '';
-      return `<tr class="grp"><td colspan="7">${esc(xs[0].label)} · ${xs.length}종목 <span class="muted small" style="font-weight:400">— ${esc(INFO[k])}</span></td></tr>` + xs.map((x, i) => {
+      return `<tr class="grp"><td colspan="8">${esc(xs[0].label)} · ${xs.length}종목 <span class="muted small" style="font-weight:400">— ${esc(INFO[k])}</span></td></tr>` + xs.map((x, i) => {
         const v = verdict(x), id = `${k}-${i}`;
         return `<tr class="click" data-id="${id}"><td><b>${esc(x.name)}</b> <span class="muted small">${esc(x.market)}</span>${x.link ? ` <a class="lnk small" href="${esc(x.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">공시</a>` : ''}</td>
-          <td>${esc(md(x.T))}</td><td>${won(x.T_known ? x.p_T : x.last)}<br><span class="muted small">${(x.T_known ? x.T : x.last_day) === D.today && D.mode === 'live' ? '지금' : `${md(x.T_known ? x.T : x.last_day)} 종가`}</span></td>
+          <td>${esc(md(x.since))}</td><td>${esc(md(x.T))}${x.end && !REL(x.kind) ? `<br><span class="muted small">~${esc(md(x.end))}</span>` : ''}</td><td>${won(x.T_known ? x.p_T : x.last)}<br><span class="muted small">${(x.T_known ? x.T : x.last_day) === D.today && D.mode === 'live' ? '지금' : `${md(x.T_known ? x.T : x.last_day)} 종가`}</span></td>
           <td class="b">${x.price ? `${REL(x.kind) ? '≤' : '≥'} ${won(x.price)}` : '–'}</td><td>${x.dist != null ? pm(x.dist, 1) : '–'}</td>
           <td class="l"><span class="tag ${v.tag}">${esc(v.t)}</span><br><span class="small muted">${v.s}</span></td><td class="muted">▾</td></tr>
-          <tr class="det" id="d-${id}" hidden><td colspan="7" class="l">${detail(x)}</td></tr>`;
+          <tr class="det" id="${P}d-${id}" hidden><td colspan="8" class="l">${detail(x)}</td></tr>`;
       }).join('');
     }).join('');
-    $('tb').innerHTML = rows || '<tr><td colspan="7" class="muted">해당 종목 없음</td></tr>';
+    $('tb').innerHTML = rows || '<tr><td colspan="8" class="muted">해당 종목 없음</td></tr>';
     $('tb').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { const d = $('d-' + tr.dataset.id); d.hidden = !d.hidden; tr.classList.toggle('sel', !d.hidden); });
   };
-  $('list').innerHTML = `<h2>종목별 문턱 가격</h2><p class="sub">줄을 누르면 조건별 기준가·필요 가격(● 충족 ○ 아님 ? 모름)이 펼쳐진다.</p>
-    <div class="inp-row"><input type="search" id="q" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
-    <div class="scroll-x"><table class="tbl"><thead><tr><th>종목</th><th>판단일</th><th>지금/종가</th><th>문턱</th><th>거리</th><th class="l">판정</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>`;
+  $('list').innerHTML = `<h2>종목별 문턱 가격 — 투자경고·위험 해제, 지정예고</h2><p class="sub">걸린 조건·해제 조건·판단일을 종목마다. 줄을 누르면 조건별 기준가·필요 가격(● 충족 ○ 아님 ? 모름)이 펼쳐진다.</p>
+    <div class="inp-row"><input type="search" id="${P}q" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>종목</th><th>지정·예고일</th><th>판단일</th><th>지금/종가</th><th>문턱</th><th>거리</th><th class="l">판정</th><th></th></tr></thead><tbody id="${P}tb"></tbody></table></div>`;
   $('q').oninput = e => { q = e.target.value.trim(); draw(); };
   draw();
 
+  // 오늘 투자주의 (1일 지정)
+  const CA = D.caution || [];
+  if ($('caution')) {
+    const days = [...new Set(CA.map(x => x.day))];
+    const rowsC = days.map(d => {
+      const xs = CA.filter(x => x.day === d);
+      return `<tr class="grp"><td colspan="6">${esc(md(d))} 하루 투자주의 · ${xs.length}종목 <span class="muted small" style="font-weight:400">— 1일 지정이라 다음 거래일 자동 해제. 같은 사유로 자주 걸리면(5일·15일 횟수) 투자경고 지정예고로 이어질 수 있다</span></td></tr>` + xs.map((x, i) => {
+        const id = `c-${d}-${i}`;
+        return `<tr class="click" data-id="${id}"><td><b>${esc(x.name)}</b> <span class="muted small">${esc(x.market)}</span> <a class="lnk small" href="${esc(x.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">공시</a></td>
+          <td class="l">${esc(x.reason)}</td><td>${esc(md(x.day))}${x.days > 1 ? ` (${x.days}일)` : ''}</td><td>${x.n5 ?? '–'} / ${x.n15 ?? '–'}</td>
+          <td class="l small">${(x.also || []).map(a => `<span class="tag wait">${esc(a)}</span>`).join(' ')}</td><td class="muted">▾</td></tr>
+          <tr class="det" id="${P}d-${id}" hidden><td colspan="6" class="l"><div class="small"><b>지정 요건</b>${x.logic ? ` <span class="muted">(${esc(x.logic)})</span>` : ''}</div>
+            <ul class="conds small">${(x.conds || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+            ${x.table ? `<div class="small b" style="margin-top:6px">공시에 나온 수치</div><pre class="kind-tbl">${esc(x.table)}</pre>` : ''}
+            ${(x.notes || []).length ? `<ul class="small muted conds">${x.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+            <p class="small muted">공시 ${esc(x.disclosed)}</p></td></tr>`;
+      }).join('');
+    }).join('');
+    $('caution').innerHTML = `<h2>투자주의 종목 — 걸린 사유와 지정 요건</h2><p class="sub">KIND 투자주의 공시 본문 그대로: 사유별 지정 요건, 그날 수치(관여율·상승률 등), 같은 사유 지정 횟수(5일/15일). 줄을 누르면 펼쳐진다.</p>
+      <div class="scroll-x"><table class="tbl"><thead><tr><th>종목</th><th class="l">사유</th><th>지정일</th><th>횟수 5일/15일</th><th class="l">같이 걸린 것</th><th></th></tr></thead><tbody id="${P}tbc">${rowsC || '<tr><td colspan="6" class="muted">투자주의 공시 없음</td></tr>'}</tbody></table></div>`;
+    $('tbc').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { const d = $('d-' + tr.dataset.id); d.hidden = !d.hidden; tr.classList.toggle('sel', !d.hidden); });
+  }
+
   // 규칙 · 검증
   const C = D.check;
+  if (!$('rules')) return;
   $('rules').innerHTML = `<h2>규칙과 검증</h2>
     <div class="grid2"><div><h3 class="small b">어떻게 계산하나</h3><ul class="small conds">
       <li>지정예고·재지정예고·위험예고·정지예고는 <b>그 공시 본문 표</b>의 조건(T-5·T-15 상승률, 15일 최고가, 지수 대비 배수, 시총 100위, 기준일 종가)을 읽어 판단일 종가에 대입한다.</li>

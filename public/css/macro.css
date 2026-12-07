@@ -179,3 +179,4 @@ a.lnk { text-decoration: underline; text-underline-offset: 2px; }
 .ab { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; margin: 8px 0; } .ab-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .ab-or { margin-left: 4px; }
 .tbl tr.det td { background: var(--hover); white-space: normal; padding: 8px 12px; }
+.kind-tbl { font-family: 'D2Coding', 'Nanum Gothic Coding', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; white-space: pre; margin: 4px 0; }

@@ -62,8 +62,8 @@ def _classify(title):
     return None
 
 
-def body(acpt):
-    """KIND 공시 본문(표 글자 그대로)"""
+def body(acpt, raw=False):
+    """KIND 공시 본문(표 글자 그대로). raw 면 줄바꿈·칸 맞춤 공백을 살린다(투자주의 공시는 고정폭 글자 표)"""
     t = requests.get(VIEW, params={'method': 'searchInitInfo', 'acptNo': acpt}, headers=UA, timeout=30).text
     m = re.search(r"option value='(\d+)\|Y'", t)
     if not m:
@@ -75,6 +75,10 @@ def body(acpt):
     b = requests.get(u.group(1), headers=UA, timeout=30)
     b.encoding = b.apparent_encoding
     s = re.sub(r'<style.*?</style>', '', b.text, flags=re.S)
+    if raw:
+        s = re.sub(r'(?i)<br\s*/?>|</p>|</tr>|</div>', '\n', s)
+        s = html.unescape(re.sub(r'<[^>]+>', '', s)).replace('\xa0', ' ').replace('\r', '')
+        return '\n'.join(x.rstrip() for x in s.split('\n'))
     return re.sub(r'[ \t　]+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s)))
 
 
@@ -90,11 +94,13 @@ def due(c, now):
     return any(now >= e > last for e in eves) or now - last >= timedelta(minutes=60)
 
 
-def fetch_docs(c, now):
-    """시장조치 공시 목록 → alert_doc. 본문은 지금 살아 있을 수 있는 것만 받는다(한 번 받으면 다시 안 받음)"""
+def fetch_docs(c, now, listing=True):
+    """시장조치 공시 목록 → alert_doc (listing 일 때만, 1시간에 한 번). 본문은 지금 살아 있을 수 있는 것만, 매 실행 MAX_BODY 건까지(한 번 받으면 다시 안 받음)"""
     import collect_alert as ca
     today = now.date()
     got = {}
+    if not listing:
+        return 0, _bodies(c, now)
     for term in TERMS:
         days = WARN_DAYS if TERMS[term] in ('warn', 'risk') else LIST_DAYS
         for ac, at, nm, c5, mk, _, title in ca.fetch_dis(term, (today - timedelta(days=days)).isoformat(), today.isoformat()):
@@ -106,6 +112,11 @@ def fetch_docs(c, now):
     c.executemany('INSERT OR IGNORE INTO alert_doc (acpt, at, name, code5, market, kind, title) VALUES (?,?,?,?,?,?,?)', [v for k, v in got.items() if k not in have])
     c.execute("INSERT OR REPLACE INTO kv VALUES ('calc_dis_at', ?)", (now.strftime('%Y-%m-%d %H:%M'),))
     c.commit()
+    return len(got), _bodies(c, now)
+
+
+def _bodies(c, now):
+    today = now.date()
     # 본문: 지정예고·재지정·정지예고는 최근 LIST_DAYS, 경고·위험 지정은 아직 해제 안 된 종목의 마지막 지정 공시만
     need = [r for r in c.execute("SELECT acpt, kind, name, at FROM alert_doc WHERE body IS NULL")]
     held = {r[0] for r in c.execute("SELECT name FROM alert_ev WHERE kind IN ('warn','risk') AND (end IS NULL OR end>?)", (today.isoformat(),))}
@@ -122,7 +133,62 @@ def fetch_docs(c, now):
         except Exception as e:
             print(f'alert_calc: 본문 실패 {a} {type(e).__name__}: {str(e)[:80]}')
         time.sleep(0.8)
-    return len(got), n_ok
+    return n_ok + fetch_caution(c, now)
+
+
+def fetch_caution(c, now):
+    """투자주의(1일 지정) — 목록은 collect_alert 가 alert_dis 에 쌓는다. 최근 이틀 공시의 본문을 고정폭 그대로 받는다"""
+    days = [r[0] for r in c.execute("SELECT DISTINCT substr(at,1,10) d FROM alert_dis WHERE kind='caution' ORDER BY d DESC LIMIT 2")]
+    if not days:
+        return 0
+    rows = c.execute(f"SELECT acpt, at, name, code5, market, title FROM alert_dis WHERE kind='caution' AND substr(at,1,10) IN ({','.join('?' * len(days))})", days).fetchall()
+    c.executemany("INSERT OR IGNORE INTO alert_doc (acpt, at, name, code5, market, kind, title) VALUES (?,?,?,?,?,'caution',?)", rows)
+    c.commit()
+    want = [a for a, in c.execute(f"SELECT acpt FROM alert_doc WHERE kind='caution' AND body IS NULL AND substr(at,1,10) IN ({','.join('?' * len(days))}) ORDER BY at DESC", days)][:MAX_BODY]
+    n = 0
+    for a in want:
+        try:
+            b = body(a, raw=True)
+            c.execute('UPDATE alert_doc SET body=?, rule=?, fetched=? WHERE acpt=?', (b, json.dumps(parse_caution(b), ensure_ascii=False), now.strftime('%Y-%m-%d %H:%M'), a))
+            c.commit()
+            n += 1
+        except Exception as e:
+            print(f'alert_calc: 투자주의 본문 실패 {a} {type(e).__name__}: {str(e)[:80]}')
+        time.sleep(0.8)
+    return n
+
+
+def parse_caution(b):
+    """투자주의 공시: 지정일·기간, 수치 표(고정폭 그대로), 지정 요건 항목, 5일·15일 지정 횟수 — 줄바꿈이 공시마다 달라 글 전체에서 자른다"""
+    out = {'day': None, 'days': None, 'table': None, 'conds': [], 'notes': [], 'n5': None, 'n15': None, 'logic': ''}
+    m = re.search(r'(\d{4})\.(\d{1,2})\.(\d{1,2})\s*일?\s*\((\d+)일간\)', b)
+    if m:
+        out['day'], out['days'] = f'{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}', int(m.group(4))
+    i0 = re.search(r'번\s*호', b)
+    i1 = re.search(r'※\s*지\s*정\s*요\s*건', b)
+    i2 = re.search(r'※\s*시장경보제도', b)
+    if i0 and i1 and i1.start() > i0.start():
+        ind = i0.start() - (b.rfind('\n', 0, i0.start()) + 1)          # '번호' 앞 들여쓰기 — 다른 줄도 그만큼 당긴다
+        tb = re.sub(r'[ \t]*(-{10,})[ \t]*\n?', lambda m: '\n' + m.group(1) + '\n', b[i0.start():i1.start()])
+        lines = []
+        for k, x in enumerate(y for y in tb.split('\n') if y.strip()):
+            x = x.rstrip()
+            lines.append(x.lstrip() if x.lstrip().startswith('-') else x[ind:] if k and x[:ind].strip() == '' else x.lstrip() if k else x)
+        out['table'] = '\n'.join(lines)
+        rows = [x for x in lines if re.match(r'\s*\d+\s+\S', x)]
+        if rows:
+            t = rows[0].split()
+            if len(t) >= 2 and t[-1].isdigit() and t[-2].isdigit():
+                out['n5'], out['n15'] = int(t[-2]), int(t[-1])
+    if i1:
+        req = re.sub(r'\s+', ' ', b[i1.end():i2.start() if i2 else len(b)]).strip()
+        m = re.match(r'\(([^)]*)\)\s*', req)
+        if m:
+            out['logic'], req = m.group(1), req[m.end():]
+        main, *notes = re.split(r'\s\*\s|^\*\s', req)
+        out['conds'] = [x.strip() for x in re.split(r'(?:^|\s)(?=\d{1,2}\.\s)', main) if x.strip()]
+        out['notes'] = [x.strip() for x in notes if x.strip()]
+    return out
 
 
 # ── 공시 본문 읽기 ──
@@ -490,7 +556,7 @@ def evaluate(rule, kind, px, code, mk, extra):
 def items(c, px):
     """지금 살아 있는 조치 → 판정할 목록"""
     today = px.today
-    rows = c.execute("SELECT acpt, at, name, code5, market, kind, title, rule FROM alert_doc WHERE rule IS NOT NULL ORDER BY at").fetchall()
+    rows = c.execute("SELECT acpt, at, name, code5, market, kind, title, rule FROM alert_doc WHERE rule IS NOT NULL AND kind!='caution' ORDER BY at").fetchall()
     import build_alert
     code_of = build_alert._codes(c)
     latest = {}
@@ -579,6 +645,33 @@ def compute(c, now):
     return px, out
 
 
+def cautions(c, px, items):
+    """판단일이 오늘 이후인 투자주의(1일 지정) — 없으면 가장 최근 지정일 것"""
+    import build_alert
+    code_of = build_alert._codes(c)
+    rows = []
+    for ac, at, nm, c5, mk, title, b in c.execute("SELECT acpt, at, name, code5, market, title, body FROM alert_doc WHERE kind='caution' AND body IS NOT NULL ORDER BY at DESC"):
+        r = parse_caution(b)          # 본문에서 매번 다시 읽는다(해석을 고치면 바로 반영)
+        tgt = re.search(r'\(([^)]+)\)\s*$', title)
+        name = tgt.group(1) if tgt else nm
+        reason = re.sub(r'^\s*[\[(]투자주의[\])]\s*', '', re.sub(r'\([^)]*\)\s*$', '', title)).strip()
+        rows.append({'name': name, 'code': code_of(name, c5), 'market': {'ks': '코스피', 'kq': '코스닥'}.get(mk, mk), 'reason': reason,
+                     'day': r.get('day') or at[:10], 'disclosed': at, 'link': LINK.format(ac), **{k: r.get(k) for k in ('days', 'conds', 'notes', 'logic', 'table', 'n5', 'n15')}})
+    if not rows:
+        return []
+    cur = [x for x in rows if x['day'] >= px.today]
+    if not cur:
+        last = max(x['day'] for x in rows)
+        cur = [x for x in rows if x['day'] == last]
+    other = {}
+    for x in items:
+        other.setdefault(x['name'], []).append(x['label'])
+    for x in cur:
+        x['also'] = other.get(x['name'], [])
+    cur.sort(key=lambda x: (x['day'], x['reason'], x['name']))
+    return cur
+
+
 def _release_day(ds, cl, i0, a, b):
     """i0 부터 날마다: T-5 대비 a·T-15 대비 b 이상 또는 15일 최고가면 유지, 셋 다 아니면 다음 거래일 해제"""
     for t in range(max(i0, 15), len(cl)):
@@ -641,17 +734,16 @@ def main():
         print(json.dumps({k: v for k, v in r.items() if k != 'bad'}, ensure_ascii=False), *[f"  {b['name']} {b['start']}~{b['end']} 예상 {b['pred']}" for b in r['bad'][:10]], sep='\n')
         return 0
     msg = ''
-    if due(c, now):
-        try:
-            n_list, n_body = fetch_docs(c, now)
-            msg = f'공시 {n_list}건·본문 {n_body}건 새로 · '
-        except Exception as e:
-            msg = f'공시 받기 실패({type(e).__name__}) · '
-            print(f'alert_calc: 공시 받기 실패 — {type(e).__name__}: {e}')
+    try:
+        n_list, n_body = fetch_docs(c, now, listing=due(c, now))
+        msg = f'공시 {n_list}건·본문 {n_body}건 새로 · ' if n_list or n_body else ''
+    except Exception as e:
+        msg = f'공시 받기 실패({type(e).__name__}) · '
+        print(f'alert_calc: 공시 받기 실패 — {type(e).__name__}: {e}')
     px, out = compute(c, now)
     chk = c.execute("SELECT v FROM kv WHERE k='calc_check'").fetchone()
     data = {'built': now.strftime('%Y-%m-%d %H:%M'), 'mode': px.mode, 'today': px.today, 'next': px.future()[0] if px.future()[0] > px.today else px.future()[1],
-            'items': out, 'check': json.loads(chk[0]) if chk else None}
+            'items': out, 'caution': cautions(c, px, out), 'check': json.loads(chk[0]) if chk else None}
     (config.DATA / 'alert_calc.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     n_dec = sum(1 for x in out if x.get('result') in ('release', 'designate'))
     store.log(c, 'alert_calc', True, f'{msg}종목 {len(out)} · {px.mode} · 판정 {n_dec}')
