@@ -1,5 +1,5 @@
 // 비중: 국면(유동성·크레딧 축) · 내 비중표 · 신용 스프레드 · 유동성 · 금리 · 자금시장 · 한국 금리 · 밸류에이션 · 경기
-(async () => {
+MU.page(async () => {
   MU.shell('weight');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -96,4 +96,4 @@
     <table class="tbl"><thead><tr><th>지표</th><th>현재</th><th>직전</th><th>변화</th><th class="l">읽는 법</th><th>주기</th><th>기준</th></tr></thead><tbody>${D.eco.map(e => `<tr><td>${esc(e.name)}</td><td class="b">${num(e.last, e.dec)}</td><td>${num(e.prev, e.dec)}</td><td>${pm(e.last - e.prev, e.dec, '')}</td><td class="l small muted">${esc(e.note)}</td><td class="muted small">${esc(e.freq)}</td><td>${asof(e.date, LATE[e.freq] || 5)}</td></tr>`).join('')}</tbody></table>`;
 
   document.querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { location.href = `pair.html?a=px_spx&b=${tr.dataset.k}`; });
-})();
+});

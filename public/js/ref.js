@@ -1,5 +1,5 @@
 // 참고 차트: 메모리 현물가 · KOSPI 쏠림 · 한국 vs 대만 낙폭 · 대만 외국인 수급 · AI 토큰 사용량 (하루 두 번 07·19시)
-(async () => {
+MU.page(async () => {
   MU.shell('ref');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -96,4 +96,4 @@
     if (A.n < 3) $('ai').querySelector('.ch').outerHTML = `<p class="note">그래프는 3주치가 쌓이면 그린다(지금 ${A.n}주).</p>`;
     else MChart.line($('ai').querySelector('.ch'), { series: [ser(A.series, '주간 토큰 (조)', { bars: true }), ...sh.slice(0, 3).map(([g]) => [g, A.share_s[g]]).map(([g, o], i) => ser(o, `${NM[g] || g} 비중 (오른쪽, %)`, { axis: 'r', color: ['var(--c6)', 'var(--c3)', 'var(--c4)'][i] }))], dec: 1, decR: 1, height: 200 });
   })();
-})();
+});

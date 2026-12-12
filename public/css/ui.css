@@ -1,0 +1,41 @@
+/* 화면 상태 공통(ui.js): 자리표시 · 머리의 데이터 상태 · 경고 띠 · 알림. 색은 macro.css 의 변수를 그대로 쓴다(밝은·어두운 화면) */
+
+/* 자리표시 */
+.sk { display: flex; flex-direction: column; gap: 10px; }
+.sk-b { display: block; max-width: 100%; border-radius: 6px; flex: none;
+  background: linear-gradient(90deg, var(--chip) 25%, color-mix(in srgb, var(--chip) 35%, var(--card)) 50%, var(--chip) 75%);
+  background-size: 200% 100%; animation: ui-shimmer 1.4s linear infinite; }
+.sk-tbl { display: grid; grid-template-columns: 1.6fr repeat(calc(var(--cols) - 1), 1fr); gap: 15px 16px; padding-top: 6px; }
+.sk-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+@keyframes ui-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* 상태 표시: 색 점 + 글자 */
+.ui-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--text); white-space: nowrap; }
+.ui-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.ui-status small { font-size: 11px; font-weight: 400; color: var(--sub); }
+.ui-status[data-state="busy"] i { background: var(--accent); }
+.ui-status[data-state="error"] i { background: var(--up); }
+.ui-status[data-state="stale"] i { background: var(--warn); }
+
+/* 경고 띠: 오류·오래됨일 때만 */
+.ui-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 0 0 14px; padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--card)); color: var(--text); font-size: 13px; }
+.ui-banner[hidden] { display: none; }
+.ui-banner span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.ui-banner[data-state="error"] { border-color: color-mix(in srgb, var(--up) 55%, transparent); background: var(--hot-bg); }
+.ui-banner button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.ui-banner button:disabled { opacity: .5; cursor: progress; }
+
+/* 알림 */
+.ui-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100vw - 32px); pointer-events: none; }
+.ui-toast { display: flex; align-items: center; gap: 10px; max-width: 360px; padding: 9px 8px 9px 14px; border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 10px;
+  background: var(--card); color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); font-size: 13px; line-height: 1.45; pointer-events: auto; animation: ui-in .18s ease-out; }
+.ui-toast[data-kind="error"] { border-left-color: var(--up); }
+.ui-toast button { flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.ui-toast button:hover { background: var(--chip); }
+@keyframes ui-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-b { animation: none; background: var(--chip); }
+  .ui-toast { animation: none; }
+}

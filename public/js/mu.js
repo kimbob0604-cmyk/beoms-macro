@@ -5,11 +5,59 @@ const MU = (() => {
   const USE = { '흐름': 'flow', '타이밍': 'timing', '비중': 'weight', '섹터': 'sector' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // ── 받기 상태 · 다시 받기 (화면에 보이는 것은 ui.js) ──
+  const failed = new Map();     // 파일 → 까닭 (받지 못함, 그리다 멈춤)
+  const pages = [];             // 화면을 그리는 함수들 — '다시 받기'가 새로고침 없이 다시 부른다
+  let running = 0, pending = 0, tries = 0, builtAt = '', status = null, health = null;
+
+  function paint() {
+    if (!health) return;
+    const at = builtAt || (failed.size ? '' : status?.built || '');      // 페어 화면처럼 built 가 없는 곳은 status.json 의 것
+    const el = document.getElementById('built');
+    if (el && (el.dataset.at || '') !== at) { el.dataset.at = at; el.textContent = at ? `갱신 ${at}` : ''; }
+    health.update({ busy: running > 0 || pending > 0, at, shown: builtAt, loadError: [...new Set(failed.values())].join(', '),
+      failed: Object.entries(status?.jobs || {}).filter(([, j]) => !j.ok).map(([k, j]) => [k, j.at]) });
+  }
+  const loadStatus = () => get('status.json').then(s => { status = s; }, () => { status = null; }).then(paint);
+  function settle() {
+    if (running) return;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', settle, { once: true });   // 타이밍 화면은 스크립트가 둘
+    else UI.settle();
+  }
+  async function run(fn) {
+    running++;
+    document.querySelectorAll('[data-sk]').forEach(el => { if (!el.firstElementChild) UI.skeleton(el, el.dataset.sk); });
+    paint();
+    try { await fn(); } catch (e) { fail(e); } finally { running--; settle(); paint(); }
+  }
+  // 화면 스크립트는 MU.page(async () => { … }) 로 감싼다
+  const page = fn => { pages.push(fn); return run(fn); };
+  async function retry() {
+    if (running || pending) return;
+    tries++;
+    failed.clear();
+    document.querySelectorAll('[data-sk]').forEach(el => { el.hidden = false; el.style.display = ''; });   // 자료가 없어 숨겼던 칸도 다시 그려 본다
+    await Promise.all([loadStatus(), ...pages.map(run)]);
+    if (failed.size) UI.toast('다시 받지 못했다. 연결을 확인하고 한 번 더 눌러 달라.', { kind: 'error', key: 'retry' });
+    else UI.toast(`다시 받았다${builtAt ? ` — 데이터 ${UI.when(builtAt)} 기준` : ''}`, { key: 'retry' });
+  }
+  // 표가 좁은 화면에서 쪽 전체를 밀지 않게, 감싸지 않은 표는 가로 스크롤 상자에 넣는다
+  const wrapTables = root => {
+    for (const t of root.matches?.('table.tbl') ? [root] : root.querySelectorAll('table.tbl')) {
+      if (t.closest('.scroll-x')) continue;
+      const box = document.createElement('div');
+      box.className = 'scroll-x';
+      t.replaceWith(box);
+      box.appendChild(t);
+    }
+  };
+
   function shell(active) {
+    if (document.querySelector('header.top')) return;      // '다시 받기'로 화면 함수를 다시 부를 때
     const h = document.createElement('header');
     h.className = 'top';
     h.innerHTML = `<div class="brand">Beom's Macro</div><nav class="tabs">${TABS.map(([u, n, id]) => `<a class="tab${id === active ? ' on' : ''}" href="${u}">${n}</a>`).join('')}${SOON.map(n => `<span class="tab off" title="다음 단계에서 추가">${n}</span>`).join('')}</nav>
-      <div class="top-right"><span id="built"></span><button id="theme" class="icon-btn" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button></div>`;
+      <div class="top-right"><span class="top-state"><span id="built"></span></span><button id="theme" class="icon-btn" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button></div>`;
     document.body.prepend(h);
     document.getElementById('theme').onclick = () => {
       const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -18,11 +66,19 @@ const MU = (() => {
       try { localStorage.setItem('theme', next); } catch (e) {}
       document.dispatchEvent(new Event('themechange'));
     };
+    // 머리 높이를 재서 그 아래에 붙는 막대(.stick)가 쓰게 한다 — 좁은 화면에서는 탭이 둘째 줄로 내려간다
+    const measure = () => document.documentElement.style.setProperty('--top-h', `${h.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(h);
+    health = UI.health({ place: badge => h.querySelector('.top-state').appendChild(badge), bannerIn: document.querySelector('main'), onRetry: retry });
+    loadStatus();
+    setInterval(paint, 60000);      // 오래 열어 둔 화면도 '오래됨'으로 바뀌게
+    paint();
   }
-  const built = t => { const el = document.getElementById('built'); if (el && t) el.textContent = `갱신 ${t}`; };
+  const built = t => { if (t) builtAt = t; paint(); };
   // 데이터 받기. 배포본(data/lock.json 이 있음)은 파일이 암호로 잠겨 있어 브라우저 안에서 푼다. 이 컴퓨터의 로컬 화면은 잠겨 있지 않다.
   const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-  const stamp = () => Math.floor(Date.now() / 60000);
+  const stamp = () => `${Math.floor(Date.now() / 60000)}${tries ? `.${tries}` : ''}`;   // 다시 받을 때는 캐시를 비켜 간다
   const LOCKED = false;      // site_crypt.py 가 배포본에서 true 로 바꾼다
   let keyP = null;
   function unlock() {
@@ -30,7 +86,7 @@ const MU = (() => {
     if (keyP) return keyP;
     keyP = (async () => {
       const r = await fetch(`data/lock.json?t=${stamp()}`).catch(() => null);
-      if (!r || !r.ok) return null;                                  // 잠기지 않은 화면(로컬)
+      if (!r || !r.ok) throw new Error('lock.json 을 받지 못했다');          // 배포본 — '다시 받기' 때 다시 묻는다
       const lock = await r.json(), salt = b64(lock.salt), chk = b64(lock.check);
       const ok = async k => { try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chk.slice(0, 12) }, k, chk.slice(12)); return true; } catch (e) { return false; } };
       const id = 'macro.key.' + lock.salt.slice(0, 8);               // 암호가 바뀌면(=salt 가 바뀌면) 다시 묻는다
@@ -55,16 +111,30 @@ const MU = (() => {
           resolve(k);
         };
       });
-    })();
+    })().catch(e => { keyP = null; throw e; });
     return keyP;
   }
-  const get = async name => {
-    const k = await unlock();
-    const r = await fetch(`data/${name}${k ? '.enc' : ''}?t=${stamp()}`);
-    if (!r.ok) throw new Error(`${name} ${r.status}`);
-    if (!k) return r.json();
-    const b = new Uint8Array(await r.arrayBuffer());
-    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12))));
+  // quiet: 실패해도 상태 표시에 올리지 않는다(수백 개를 훑는 '닮은 지표 찾기')
+  const get = async (name, { quiet = false } = {}) => {
+    if (!quiet) { pending++; paint(); }
+    try {
+      const k = await unlock();
+      const r = await fetch(`data/${name}${k ? '.enc' : ''}?t=${stamp()}`);
+      if (!r.ok) throw new Error(`${name} ${r.status}`);
+      let data;
+      if (!k) data = await r.json();
+      else {
+        const b = new Uint8Array(await r.arrayBuffer());
+        data = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12))));
+      }
+      failed.delete(name);
+      return data;
+    } catch (e) {
+      if (!quiet) { failed.set(name, /\.json/.test(e.message) ? e.message : `${name}: ${e.message || e.name}`); e.shown = true; }   // 같은 까닭(lock.json)은 한 번만 보이게
+      throw e;
+    } finally {
+      if (!quiet) { pending--; paint(); }
+    }
   };
 
   const num = (v, d = 2) => v == null ? '–' : Number(v).toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -86,7 +156,8 @@ const MU = (() => {
   };
   if (typeof MutationObserver !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
     fixDates(document.body);
-    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) fixDates(n); else if (n.nodeType === 3 && n.parentNode) fixDates(n.parentNode); }).observe(document.body, { childList: true, subtree: true });
+    wrapTables(document.body);
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { wrapTables(n); fixDates(n); } else if (n.nodeType === 3 && n.parentNode) fixDates(n.parentNode); }).observe(document.body, { childList: true, subtree: true });
   });
   const asof = (d, late = 5) => d ? `<span class="asof${days(d) > late ? ' late' : ''}">${esc(md(d))} 기준${days(d) > late ? ' · 늦음' : ''}</span>` : '';
   const pm = (v, d = 1, u = '%') => v == null ? '–' : `${v > 0 ? '+' : ''}${num(v, d)}${u}`;
@@ -112,6 +183,7 @@ const MU = (() => {
     return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"/></svg>`;
   }
   const pos = p => p == null ? '' : `<span class="pos" title="52주 위치 ${p}%"><i style="left:${p}%"></i></span>`;
-  const fail = e => { const m = document.querySelector('main'); m.insertAdjacentHTML('afterbegin', `<div class="alert">데이터를 불러오지 못했다: ${esc(e.message)} — <code>python3 run_daily.py</code> 를 먼저 실행.</div>`); console.error(e); };
-  return { md, shell, built, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, zbar };
+  // 받기 실패는 get 이 이미 적어 둔다. 그 밖(그리다 멈춤)은 여기서 상태 표시·띠에 올린다
+  const fail = e => { console.error(e); if (!e.shown) failed.set('화면', `화면을 그리다 멈췄다: ${e.message}`); paint(); };
+  return { md, page, shell, built, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, zbar };
 })();

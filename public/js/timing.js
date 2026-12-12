@@ -1,5 +1,5 @@
 // 타이밍: 바닥·과열 신호판, 과거 근거(신호 뒤 KOSPI 수익률), 과매도 지표 차트
-(async () => {
+MU.page(async () => {
   MU.shell('timing');
   const { num, use, asof, esc } = MU;
   let D;
@@ -141,4 +141,4 @@
   const vk = D.vkospi;
   card('c-vkospi', 'VKOSPI', vk ? `<b>${num(vk.last)}</b> — ${vk.pct == null ? `과거 자료 ${vk.n}일치(백분위는 60일 이상 쌓이면 표시)` : `최근 3년 중 상위 ${100 - vk.pct}%${vk.pct >= 90 ? ': <b>공포 구간</b>' : ''}`}. 급등 뒤 꺾일 때를 본다.` : '자료 없음',
     el => S['vol:vkospi'] && MChart.line(el, { from, series: [ser('vol:vkospi', 'VKOSPI'), ser('kr:kospi', 'KOSPI', { axis: 'r', color: 'var(--c5)', width: 1.2 })], dec: 1, decR: 0 }), vk && vk.date);
-})();
+});

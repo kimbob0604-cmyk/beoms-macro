@@ -1,5 +1,5 @@
 // 채권·유동성: 채권 공포·탐욕(미국·한국) · 과거 근거 · 미국 단기자금 표 · SOFR−IORB와 SRF · 준비금과 TGA · 재무부 현금 흐름
-(async () => {
+MU.page(async () => {
   MU.shell('bond');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -122,4 +122,4 @@
       ser(H.di6, '확산지수 6개월 평균', { axis: 'r', color: 'var(--c5)' }), ser(H.di12, '확산지수 12개월 평균', { axis: 'r', color: 'var(--c1)' })], hlines: [{ y: 2, label: '물가목표 2%' }], dec: 1, decR: 0, height: 250 });
     if (H.over2) MChart.line($('cpi').querySelector('.c2'), { series: [ser(H.over2, '전년비 2% 넘는 품목 비중 (%)', { color: 'var(--c4)' })], dec: 0, height: 150 });
   })();
-})();
+});

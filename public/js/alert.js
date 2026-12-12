@@ -1,6 +1,6 @@
 // 시장경보 계산기: 종목별 해제·지정·정지 문턱 가격 + 오늘 투자주의 (alert_calc.py → data/alert_calc.json)
 // 시장경보 탭(alert.html: sum·list·caution·rules)과 타이밍 탭(timing.html: alc-sum·alc-list·alc-caution) 둘 다 이 파일로 그린다
-(async () => {
+MU.page(async () => {
   const P = document.getElementById('alc-list') ? 'alc-' : '';
   if (!P) MU.shell('alert');
   const { num, esc, md, pm } = MU;
@@ -88,7 +88,7 @@
     $('tb').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { const d = $('d-' + tr.dataset.id); d.hidden = !d.hidden; tr.classList.toggle('sel', !d.hidden); });
   };
   $('list').innerHTML = `<h2>종목별 문턱 가격 — 투자경고·위험 해제, 지정예고</h2><p class="sub">걸린 조건·해제 조건·판단일을 종목마다. 줄을 누르면 조건별 기준가·필요 가격(● 충족 ○ 아님 ? 모름)이 펼쳐진다.</p>
-    <div class="inp-row"><input type="search" id="${P}q" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
+    <div class="inp-row stick-in"><input type="search" id="${P}q" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>종목</th><th>지정·예고일</th><th>판단일</th><th>지금/종가</th><th>문턱</th><th>거리</th><th class="l">판정</th><th></th></tr></thead><tbody id="${P}tb"></tbody></table></div>`;
   $('q').oninput = e => { q = e.target.value.trim(); draw(); };
   draw();
@@ -127,4 +127,4 @@
       <li>지수 배수 조건은 판단일 지수를 모르면 지금 지수로 추정. 상한가(+30%)로도 못 닿는 묶음은 문턱에서 뺀다.</li></ul></div>
     <div><h3 class="small b">과거 해제일 맞추기</h3>${C ? `<p class="small">${esc(md(C.since))} 뒤 투자경고 해제 <b>${C.n}</b>건을 종가로 다시 계산: <b>${C.ok}건 일치 (${num(C.ok / C.n * 100, 1)}%)</b>, 문턱 45%·75% 로 ${C.alt}건 더 설명, 액면분할 등 ${C.split}건, 안 맞음 ${C.bad_n}건${C.skip ? ` · 위험으로 올라간 경고 등 ${C.skip}건 제외` : ''}.</p>
       ${(C.bad || []).length ? `<p class="small muted">안 맞은 예: ${C.bad.slice(0, 6).map(b => `${esc(b.name)}(실제 ${esc(md(b.end))} · 계산 ${esc(md(b.pred))})`).join(', ')} — 원인은 아직 다 확인하지 못했다(중간 매매정지, 지정 사유별로 다른 문턱, 대형주 특례 등이 후보).</p>` : ''}` : '<p class="small muted">검증 전 — <code>python3 alert_calc.py --check</code></p>'}</div></div>`;
-})();
+});

@@ -6,19 +6,21 @@
 <title>지표 사전 · Beom's Macro</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="css/macro.css">
+<link rel="stylesheet" href="css/ui.css">
 <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <main>
   <div class="page-head"><h1>지표 사전</h1><p>지표마다 어디에 쓰는지, 어떻게 계산하는지, 어떻게 읽는지, 어디서 언제 받는지</p></div>
-  <section class="card" id="uses"></section>
-  <section class="card" id="items"></section>
-  <section class="card" id="series"></section>
-  <section class="card" id="jobs"></section>
+  <section class="card" id="uses" data-sk="table"></section>
+  <section class="card" id="items" data-sk="table"></section>
+  <section class="card" id="series" data-sk="table"></section>
+  <section class="card" id="jobs" data-sk="table"></section>
 </main>
+<script src="js/ui.js"></script>
 <script src="js/mu.js"></script>
 <script>
-(async () => {
+MU.page(async () => {
   MU.shell('glossary');
   const { use, esc } = MU;
   let G, S;
@@ -39,7 +41,7 @@
     <tbody>${G.series.map(s => `<tr><td>${esc(s.name)}</td><td class="l muted">${esc(s.grp)}</td><td class="l">${use(s.use)}</td><td class="l muted small">${esc(s.source)}</td><td>${esc(s.freq)}</td><td class="${MU.days(s.asof) > (LATE[s.freq] ?? 5) ? 'b' : 'muted'}">${esc(MU.md(s.asof))}${MU.days(s.asof) > (LATE[s.freq] ?? 5) ? ' 늦음' : ''}</td></tr>`).join('')}</tbody></table></div>`;
   document.getElementById('jobs').innerHTML = `<h2>수집 기록</h2><table class="tbl"><thead><tr><th>작업</th><th>마지막 실행</th><th>결과</th><th class="l">내용</th></tr></thead>
     <tbody>${Object.entries(S.jobs).map(([k, j]) => `<tr><td>${esc(k)}</td><td>${esc(j.at)}</td><td class="${j.ok ? '' : 'b up'}">${j.ok ? '정상' : '실패'}</td><td class="l muted small">${esc(j.msg)}</td></tr>`).join('')}</tbody></table>`;
-})();
+});
 </script>
 </body>
 </html>

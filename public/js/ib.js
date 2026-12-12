@@ -1,5 +1,5 @@
 // IB 지표판: 하우스별 지표 요약 · 위험선호 지수(RAI식) · 글로벌 폭 규칙 · 패닉/유포리아식 지수
-(async () => {
+MU.page(async () => {
   MU.shell('ib');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -82,4 +82,4 @@
     <div class="read">지금 읽으면 — 패닉 신호는 <b>${P.ev_panic.n}번</b>뿐이라 통계로 말하기 어렵다(표본이 너무 적다). 유포리아 뒤에는 ${beat(P.ev_eu)}개 기간에서 아무 날보다 좋았다${beat(P.ev_eu) >= 3 ? ' — <b>유포리아라는 이유로 팔았으면 손해였다</b>' : ''}.</div>
     <p class="note">원자재·휘발유가 오르면 유포리아 쪽으로 넣은 것은 <b>우리 가정</b>이다(씨티는 항목만 공개하고 부호·가중치는 공개하지 않는다). 신용융자는 분기 자료, 공매도 잔고는 월 2회 자료라 느리게 움직인다. 자료가 2015년부터라 과거 근거도 그 뒤만 본다.</p>`;
   MChart.line($('pe').querySelector('.ch'), { series: [ser(P.series, '패닉/유포리아식 지수'), ser(P.spx, 'S&P500', { axis: 'r', color: 'var(--c5)', width: 1.2 })], hlines: [{ y: 20, label: '20 패닉' }, { y: 80, label: '80 유포리아' }], dec: 0, decR: 0, height: 300 });
-})();
+});

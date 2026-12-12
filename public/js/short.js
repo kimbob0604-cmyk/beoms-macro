@@ -1,5 +1,5 @@
 // 숏커버·펀딩숏: 시장 숏커버 진행률(대차잔고) · 펀딩숏 페어 · 업종·종목(공매도 거래 비중 대용) · 미국 공매도 잔고 · 모의 포트 규율(규칙만)
-(async () => {
+MU.page(async () => {
   MU.shell('short');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -93,4 +93,4 @@
     <p class="sub">개인 자료(<code>private/</code>, git 제외)라 이 화면에는 숫자를 싣지 않는다. 규칙과 보는 곳만.</p>
     <ul class="small">${(D.rules || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="note">보기: <code>python3 paper.py report</code> · 위클리 표 <code>python3 paper.py md</code> — 보유 종목마다 평단 대비 수익률·'틀린 매매' 표시·52주 최고 대비·신고가 유지 여부, 매도 기록의 사유 태그 집계. 매도할 때 <code>paper.py set 날짜 코드 목표% "이유" --why 틀렸다</code>, 지난 매도에 붙이기 <code>paper.py tag T0003 "더 좋은 게 나왔다"</code>.</p>`;
-})();
+});

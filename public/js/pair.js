@@ -1,5 +1,5 @@
 // 페어 겹쳐 보기: 두 계열을 이중 축으로 겹치고 상관·선행후행·괴리를 계산한다. 지수 9개 주간 상관 히트맵, 닮은 지표 찾기.
-(async () => {
+MU.page(async () => {
   MU.shell('pair');
   const { num, esc } = MU;
   let CAT;
@@ -22,7 +22,7 @@
   if (!byKey.has(st.a)) st.a = 'kr_kospi';
   if (!byKey.has(st.b)) st.b = 'px_ndx';
   const cache = new Map();
-  const load = async k => { if (!cache.has(k)) cache.set(k, await MU.get(`s/${k}.json`)); return cache.get(k); };
+  const load = async (k, o) => { if (!cache.has(k)) cache.set(k, await MU.get(`s/${k}.json`, o)); return cache.get(k); };
 
   // ── 계산 ──
   const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
@@ -99,7 +99,7 @@
     const el = document.getElementById('lead');
     el.className = 'mc';
     el.innerHTML = `<div class="legend"><span><i style="background:var(--c2)"></i>${esc(B.name)} 먼저 (−)</span><span><i style="background:var(--c1)"></i>${esc(A.name)} 먼저 (+)</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="선행 후행 교차상관">${s}</svg>`;
-    heat();
+    await heat();
   }
 
   // 지수 9개 주간 수익률 상관
@@ -127,7 +127,7 @@
     for (let i = 0; i < pool.length; i += 12) {
       msg.textContent = `${Math.min(i + 12, pool.length)} / ${pool.length}`;
       await Promise.all(pool.slice(i, i + 12).map(async c => {
-        try { const X = align(A, await load(c.k), st.p + 1); if (X.d.length >= 60) res.push({ ...c, c: corr(ret(X.a), ret(X.b)), n: X.d.length }); } catch (e) {}
+        try { const X = align(A, await load(c.k, { quiet: true }), st.p + 1); if (X.d.length >= 60) res.push({ ...c, c: corr(ret(X.a), ret(X.b)), n: X.d.length }); } catch (e) {}
       }));
     }
     msg.textContent = `${res.length}개 계산`;
@@ -139,14 +139,14 @@
 
   // 입력
   document.getElementById('period').innerHTML = PERIODS.map(([n, p]) => `<button data-p="${p}">${n}</button>`).join('');
-  document.querySelectorAll('#period button').forEach(b => b.onclick = () => { st.p = +b.dataset.p; draw(); });
+  document.querySelectorAll('#period button').forEach(b => b.onclick = () => { st.p = +b.dataset.p; draw().catch(MU.fail); });
   document.getElementById('presets').innerHTML = PRESETS.filter(p => byKey.has(p[1]) && byKey.has(p[2])).map(([n, a, b]) => `<button class="chip" data-a="${a}" data-b="${b}">${esc(n)}</button>`).join('');
-  document.querySelectorAll('#presets .chip').forEach(c => c.onclick = () => { st.a = c.dataset.a; st.b = c.dataset.b; draw(); });
+  document.querySelectorAll('#presets .chip').forEach(c => c.onclick = () => { st.a = c.dataset.a; st.b = c.dataset.b; draw().catch(MU.fail); });
   for (const id of ['a', 'b']) {
     const el = document.getElementById(id);
     el.onfocus = () => { el.value = ''; };
-    el.onchange = () => { const c = byName.get(el.value); if (c) { st[id] = c.k; draw(); } };
+    el.onchange = () => { const c = byName.get(el.value); if (c) { st[id] = c.k; draw().catch(MU.fail); } };
     el.onblur = () => { if (!byName.has(el.value)) el.value = byKey.get(st[id]).name; };
   }
-  draw().catch(MU.fail);
-})();
+  await draw();
+});

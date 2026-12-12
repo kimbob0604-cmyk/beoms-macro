@@ -6,44 +6,46 @@
 <title>타이밍 · Beom's Macro</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="css/macro.css">
+<link rel="stylesheet" href="css/ui.css">
 <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <main>
   <div class="page-head"><h1>타이밍 <span class="use timing">타이밍</span></h1><p>지금이 살 만한 자리인가, 과열인가 — 극단일 때만 의미가 있는 역발상 지표</p></div>
   <div class="grid2">
-    <section class="card" id="bottom"></section>
-    <section class="card" id="hot"></section>
+    <section class="card" id="bottom" data-sk="card"></section>
+    <section class="card" id="hot" data-sk="card"></section>
   </div>
-  <section class="card" id="evidence"></section>
+  <section class="card" id="evidence" data-sk="table"></section>
   <div class="grid2">
-    <section class="card" id="al-temp"></section>
-    <section class="card" id="al-count"></section>
+    <section class="card" id="al-temp" data-sk="chart"></section>
+    <section class="card" id="al-count" data-sk="chart"></section>
   </div>
-  <section class="card" id="alc-sum"></section>
-  <section class="card" id="alc-list"></section>
-  <section class="card" id="alc-caution"></section>
-  <section class="card" id="al-ev"></section>
-  <section class="card" id="al-spread"></section>
+  <section class="card" id="alc-sum" data-sk="card"></section>
+  <section class="card" id="alc-list" data-sk="table"></section>
+  <section class="card" id="alc-caution" data-sk="table"></section>
+  <section class="card" id="al-ev" data-sk="table"></section>
+  <section class="card" id="al-spread" data-sk="chart"></section>
   <div class="grid2">
-    <section class="card" id="fg-kr"></section>
-    <section class="card" id="fg-us"></section>
+    <section class="card" id="fg-kr" data-sk="chart"></section>
+    <section class="card" id="fg-us" data-sk="chart"></section>
   </div>
-  <section class="card" id="fg-ev"></section>
+  <section class="card" id="fg-ev" data-sk="table"></section>
   <div class="grid2">
-    <section class="card" id="c-adr"></section>
-    <section class="card" id="c-breadth"></section>
-  </div>
-  <div class="grid2">
-    <section class="card" id="c-ma"></section>
-    <section class="card" id="c-count"></section>
+    <section class="card" id="c-adr" data-sk="chart"></section>
+    <section class="card" id="c-breadth" data-sk="chart"></section>
   </div>
   <div class="grid2">
-    <section class="card" id="c-vix"></section>
-    <section class="card" id="c-vkospi"></section>
+    <section class="card" id="c-ma" data-sk="chart"></section>
+    <section class="card" id="c-count" data-sk="chart"></section>
+  </div>
+  <div class="grid2">
+    <section class="card" id="c-vix" data-sk="chart"></section>
+    <section class="card" id="c-vkospi" data-sk="chart"></section>
   </div>
   <p class="foot">기준선(ADR 75·120 등)은 관례 값이다. '상위 5%'는 그날 이전 3년(750거래일)만으로 계산해 미래 값을 쓰지 않는다. 신용잔고·반대매매·DIX 는 수급 탭에 있다. 투기 온도계는 KIND 시장경보(투자주의·경고·위험·지정예고) 건수로 만들고, 저녁 공시까지 반영돼 하루 늦다.</p>
 </main>
+<script src="js/ui.js"></script>
 <script src="js/mu.js"></script>
 <script src="js/mchart.js"></script>
 <script src="js/timing.js"></script>
