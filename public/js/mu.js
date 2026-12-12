@@ -10,13 +10,17 @@ const MU = (() => {
   const pages = [];             // 화면을 그리는 함수들 — '다시 받기'가 새로고침 없이 다시 부른다
   let running = 0, pending = 0, tries = 0, builtAt = '', status = null, health = null;
 
+  // 지금도 실패 상태인 수집만. run_daily.py 는 실패를 'vol' 처럼 묶음 이름으로, 수집기는 성공을 'vol.cboe' 처럼 하위 이름으로 적어
+  // 묶음 이름의 옛 실패가 마지막 기록으로 남는다 → 그 뒤에 하위 이름의 성공이 있으면 풀린 것으로 본다
+  const openFailures = jobs => Object.entries(jobs || {}).filter(([k, j]) => !j.ok
+    && !Object.entries(jobs).some(([n, o]) => o.ok && n.startsWith(`${k}.`) && o.at > j.at));
   function paint() {
     if (!health) return;
     const at = builtAt || (failed.size ? '' : status?.built || '');      // 페어 화면처럼 built 가 없는 곳은 status.json 의 것
     const el = document.getElementById('built');
     if (el && (el.dataset.at || '') !== at) { el.dataset.at = at; el.textContent = at ? `갱신 ${at}` : ''; }
     health.update({ busy: running > 0 || pending > 0, at, shown: builtAt, loadError: [...new Set(failed.values())].join(', '),
-      failed: Object.entries(status?.jobs || {}).filter(([, j]) => !j.ok).map(([k, j]) => [k, j.at]) });
+      failed: openFailures(status?.jobs).map(([k, j]) => [k, j.at]) });
   }
   const loadStatus = () => get('status.json').then(s => { status = s; }, () => { status = null; }).then(paint);
   function settle() {

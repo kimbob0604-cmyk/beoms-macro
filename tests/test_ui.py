@@ -76,5 +76,24 @@ class Assets(unittest.TestCase):
             self.assertIn('const LOCKED = true;', (out / 'js' / 'mu.js').read_text(encoding='utf-8'))
 
 
+class JobFailureTest(unittest.TestCase):
+    def test_group_failure_is_cleared_by_later_part_success(self):
+        import json
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('node 없음')
+        src = (Path(__file__).resolve().parents[1] / 'public' / 'js' / 'mu.js').read_text(encoding='utf-8')
+        start = src.index('const openFailures')
+        fn = src[start:src.index('function paint()', start)]
+        jobs = {'vol': {'ok': False, 'at': '2026-12-01 09:00:00'}, 'vol.cboe': {'ok': True, 'at': '2026-12-02 09:00:00'},
+                'kr': {'ok': False, 'at': '2026-12-03 09:00:00'}, 'kr.ecos': {'ok': True, 'at': '2026-12-02 09:00:00'},
+                'sent.cnn': {'ok': False, 'at': '2026-12-01 09:00:00'}}
+        out = subprocess.run([node, '-e', fn + f'console.log(JSON.stringify(openFailures({json.dumps(jobs)}).map(x => x[0])))'],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), ['kr', 'sent.cnn'])
+
+
 if __name__ == '__main__':
     unittest.main()
