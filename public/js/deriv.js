@@ -1,5 +1,5 @@
 // 파생·평단: 선물 베이시스 · 대차잔고 · 종목별 공매도 평단 · VWAP·주체별 평단 · KOSPI200 옵션 · 미국 옵션·공매도 잔고 · 롱숏 페어 · 롱숏 쏠림 · 통화 스왑
-(async () => {
+MU.page(async () => {
   MU.shell('deriv');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -155,4 +155,4 @@
       <p class="note">공식 스왑포인트·통화스왑(CRS) 금리는 무료 출처가 없어 달러선물로 계산한 <b>대용</b>이다. 근월~차근월(1~2개월) 구간의 값을 3개월 금리와 비교하므로 수준보다 <b>변화</b>를 본다. 5일 평균.</p>`;
     MChart.line($('swap').querySelector('.ch'), { series: [ser(W.series, '베이시스 (bp)'), ser(W.krw, '원/달러', { axis: 'r', color: 'var(--c5)', width: 1.2 })], hlines: [{ y: 0, label: '0' }], dec: 0, decR: 0, height: 220 });
   } else none('swap', '달러 조달 비용 — 통화 스왑 대용', '달러선물 자료를 받는 중이다.');
-})();
+});

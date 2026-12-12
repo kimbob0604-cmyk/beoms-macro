@@ -1,5 +1,5 @@
 // 섹터·스타일: 상대강도 비율, 지역별 수익률, 한국 업종별 과매도 지도(업종을 누르면 같은 화면에서 종목 목록)
-(async () => {
+MU.page(async () => {
   MU.shell('sector');
   const { num, chg, use, asof, esc } = MU;
   let D, K;
@@ -29,6 +29,7 @@
   // 경보 몰린 업종 (투기 온도계 3단계 — build_alert.sectors)
   const AL = D.alert && D.alert.sectors, aEl = document.getElementById('al-sec');
   if (AL && AL.top.length) {
+    aEl.hidden = false;
     aEl.innerHTML = `<h2>경보 몰린 업종 ${use('섹터')} ${use('타이밍')} ${asof(D.alert.date)}</h2>
       <p class="sub">최근 20거래일(${esc(MU.md(AL.since))}~) 투자경고·위험 지정과 지정예고가 붙은 ${AL.n}종목의 업종. 테마 과열이 어디서 나는지 본다. 온도는 타이밍 탭.</p>
       <div class="read">지금 읽으면 — ${AL.top.map(x => `<b>${esc(x.sector)} ${x.n}</b> <span class="muted small">(${x.names.map(esc).join(', ')}${x.n > x.names.length ? ' …' : ''})</span>`).join(' · ')}</div>`;
@@ -63,4 +64,4 @@
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   draw();
-})();
+});

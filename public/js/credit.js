@@ -1,5 +1,5 @@
 // AI 크레딧: 스트레스 지수 · 기업별 표(주가 + CDS 보도값, 직접 입력) · 등급별 스프레드 · 사모대출 · 주가
-(async () => {
+MU.page(async () => {
   MU.shell('credit');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -94,4 +94,4 @@
   $('eq').innerHTML = `<h2>빚이 많은 쪽의 주가 ${use('섹터')}</h2><p class="sub">오라클(하이퍼스케일러 중 부채 부담이 가장 큰 곳)과 코어위브(네오클라우드). CDS 가 벌어질 때 주가가 먼저 움직이는 일이 많다.</p><div class="ch narrow"></div>
     <p class="note"><a class="lnk" href="pair.html?a=px_orcl&b=px_crwv">오라클 vs 코어위브</a> · <a class="lnk" href="pair.html?a=kr_000660&b=px_crwv">SK하이닉스 vs 코어위브</a> · <a class="lnk" href="pair.html?a=px_smh&b=credit_ai_stress">반도체 ETF vs 스트레스 지수</a> 를 페어 화면에서 겹쳐 본다.</p>`;
   MChart.line($('eq').querySelector('.ch'), { series: [ser(Z.orcl, '오라클'), ser(Z.crwv, '코어위브', { axis: 'r', color: 'var(--c6)' })], dec: 0, decR: 0, height: 230 });
-})();
+});

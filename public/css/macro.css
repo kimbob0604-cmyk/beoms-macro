@@ -180,3 +180,26 @@ a.lnk { text-decoration: underline; text-underline-offset: 2px; }
 .ab-or { margin-left: 4px; }
 .tbl tr.det td { background: var(--hover); white-space: normal; padding: 8px 12px; }
 .kind-tbl { font-family: 'D2Coding', 'Nanum Gothic Coding', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; white-space: pre; margin: 4px 0; }
+
+/* 머리 아래에 붙는 선택·찾기 막대. --top-h 는 mu.js 가 머리 높이를 재서 넣는다 */
+.card { scroll-margin-top: calc(var(--top-h, 56px) + 8px); }
+.card.stick { position: sticky; top: var(--top-h, 56px); z-index: 4; padding-top: 10px; padding-bottom: 10px; }
+.card.stick .frow { margin: 0; }
+.stick-in { position: sticky; top: var(--top-h, 56px); z-index: 2; background: var(--card); padding: 8px 0; margin: 0; }
+.top-state { display: inline-flex; gap: 10px; align-items: center; }
+.alert.quiet { background: var(--chip); color: var(--sub); }
+
+/* 오늘: 매크로 점수 */
+.contrib { list-style: none; margin: 8px 0; padding: 0; font-size: 13px; }
+.contrib li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.contrib li:last-child { border-bottom: 0; } .contrib b { white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .top { flex-wrap: wrap; row-gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .tabs { order: 3; flex: 1 0 100%; }
+  .top-state { flex-direction: column; gap: 2px; align-items: flex-end; }
+  .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); }
+  #picker { padding-left: 14px; padding-right: 14px; }
+  #picker input[type="text"] { flex: 1 1 0; min-width: 0; }
+  #picker .seg { flex: 1 1 100%; }
+}

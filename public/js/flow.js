@@ -1,5 +1,5 @@
 // 수급·포지셔닝: 한국 신용잔고·반대매매·예탁금 · 중국 신용잔고 · CFTC 선물 포지션 · CTA·변동성 제어 모델 · DIX/GEX
-(async () => {
+MU.page(async () => {
   MU.shell('flow');
   const { num, use, asof, esc, pm } = MU;
   let D;
@@ -115,4 +115,4 @@
   $('dixev').innerHTML = `<h2>과거 근거 — DIX·GEX 신호 뒤 S&P500 ${use('타이밍')}</h2><p class="sub">2011년 이후.</p>${MU.evidence([['DIX 5일 평균 45% 이상', X.ev45], ['GEX 음수', X.ev_gexneg]], 'S&P500')}
     <div class="read">지금 읽으면 — 두 신호 모두 아무 날보다 조금 나은 정도다(미국 지수는 아무 날에 사도 많이 올랐다). <b>사는 근거라기보다 '팔 자리는 아니다'를 확인하는 용도</b>로 쓴다.</div>`;
   MChart.line($('gex').querySelector('.ch'), { zero: true, series: [ser(X.gex_s, 'GEX (십억달러)', { bars: true, color: 'var(--c3)' }), ser(X.spx, 'S&P500', { axis: 'r', color: 'var(--c5)', width: 1.2 })], dec: 1, decR: 0, height: 220 });
-})();
+});

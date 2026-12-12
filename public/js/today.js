@@ -1,29 +1,48 @@
 // 오늘(흐름): 국면 · 신호 요약 · 오늘 바뀐 것 · 전일 미국 → 한국 · 크로스에셋 표
-(async () => {
+MU.page(async () => {
   MU.shell('today');
   const { num, chg, use, asof, esc } = MU;
   let T, M, S;
   try { [T, M, S] = await Promise.all([MU.get('today.json'), MU.get('monitor.json'), MU.get('status.json')]); } catch (e) { return MU.fail(e); }
   MU.built(T.built);
 
-  // 늦은 자료 경고
-  const bad = Object.entries(S.jobs).filter(([, j]) => !j.ok);
-  if (S.stale.length || bad.length) {
-    document.getElementById('stale').innerHTML = `<div class="alert">${bad.length ? `수집 실패: ${bad.map(([k, j]) => `${esc(k)} (${esc(j.at)})`).join(', ')}. ` : ''}${S.stale.length ? `갱신이 늦은 지표 ${S.stale.length}개: ${S.stale.slice(0, 6).map(s => `${esc(s.name)} ${esc(s.asof)}`).join(', ')}${S.stale.length > 6 ? ' …' : ''}` : ''}</div>`;
-  }
+  // 늦은 지표 (수집 실패는 모든 화면 공통인 머리의 상태 표시·경고 띠가 알린다)
+  document.getElementById('stale').innerHTML = S.stale.length ? `<div class="alert quiet">갱신이 늦은 지표 ${S.stale.length}개: ${S.stale.slice(0, 6).map(s => `${esc(s.name)} ${esc(s.asof)}`).join(', ')}${S.stale.length > 6 ? ' …' : ''}</div>` : '';
+
+  // 매크로 점수 — build.py regime() 의 두 축을 그대로 보인다(합친 점수는 없다). 옛 today.json 에는 _w1 이 없을 수 있다
+  const R = T.regime;
+  const diff = (now, old) => {
+    if (now == null || old == null) return '<span class="muted">–</span>';
+    const v = now - old;
+    return `<span class="${MU.sgn(v)}">${v > 0 ? '▲ +' : v < 0 ? '▼ −' : '변화 없음 '}${num(Math.abs(v), 0)}</span>`;
+  };
+  const axis = (name, k, words) => {
+    const v = R[k], all = Object.entries(R[`${k}_parts`] || {}), has = all.filter(([, x]) => x != null);
+    // 축 = 값 있는 구성의 단순 평균이므로, 구성 하나가 50에서 밀어낸 몫 = (점수 − 50) ÷ 구성 수
+    const top = has.map(([nm, x]) => [nm, x, (x - 50) / has.length]).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2])).slice(0, 3);
+    return `<div><div class="muted small">${name}</div>
+      <div class="big">${v == null ? '–' : num(v, 0)}<small> / 100 · ${v == null ? '자료 없음' : words[v >= 50 ? 0 : 1]}</small></div>
+      <div class="kv"><div><span>전일 대비</span> <b>${diff(v, R[`${k}_d1`])}</b></div><div><span>전주 대비</span> <b>${diff(v, R[`${k}_w1`])}</b></div></div>
+      <ul class="contrib">${top.map(([nm, x, c]) => `<li><span>${esc(nm)} <span class="muted small">${num(x, 0)}점</span></span><b class="${MU.sgn(c)}">약 ${c > 0 ? '+' : c < 0 ? '−' : '±'}${num(Math.abs(c), 1)}</b></li>`).join('')}</ul>
+      <p class="small muted">구성 전부(각 0~100): ${all.map(([nm, x]) => `${esc(nm)} <b>${x == null ? '–' : num(x, 0)}</b>`).join(' · ')}</p></div>`;
+  };
+  const MEAN = { '순항': '위험선호 높음 · 유동성·크레딧 양호', '과열·균열': '위험선호 높음 · 유동성·크레딧 악화', '눌림': '위험선호 낮음 · 유동성·크레딧 양호', '위기': '위험선호 낮음 · 유동성·크레딧 악화' };
+  document.getElementById('score').innerHTML = `<h2>매크로 점수 ${use('비중')}</h2>
+    <p class="sub">위험선호와 유동성·크레딧 두 축(0~100, 50이 기준). 하나로 합친 점수는 없고, 종합 등급은 두 축이 놓인 국면 칸이다.</p>
+    <div class="read">종합 등급 <b>${esc(R.cell)}</b> — ${MEAN[R.cell] || ''}${R.cell_d1 && R.cell_d1 !== R.cell ? ` (전일 ${esc(R.cell_d1)})` : ''}</div>
+    <div class="grid2" style="margin:10px 0 0">${axis('위험선호', 'risk', ['높음', '낮음'])}${axis('유동성·크레딧', 'liq', ['양호', '악화'])}</div>
+    <p class="note">크게 기여한 3개 = (구성 점수 − 50) ÷ 값 있는 구성 수의 절댓값 순. 그 축 점수를 50에서 올린(+)·내린(−) 점수이며, 반올림한 구성 점수로 셈해 '약'이다.
+      전일 = ${R.d1_date ? esc(MU.md(R.d1_date)) : '–'}, 전주 = 5거래일 전${R.w1_date ? `(${esc(MU.md(R.w1_date))})` : ''} 값과의 차이(S&P500 거래일 기준).</p>`;
 
   // 국면
-  const R = T.regime;
   const cells = [['순항', '추세 따라가기, 섹터 선택이 중요', 1, 1], ['과열·균열', '신규 매수 자제, 크레딧 주시', 1, 0], ['눌림', '타이밍 신호의 무게가 가장 큼', 0, 1], ['위기', '과매도 신호가 일찍 켜진다 — 확인 뒤에', 0, 0]];
   const cell = ([n, d]) => `<div class="cell${R.cell === n ? ' now' : R.cell_prev === n ? ' was' : ''}"><b>${n}${R.cell === n ? ' ← 지금' : R.cell_prev === n ? ' (한 달 전)' : ''}</b><span>${d}</span></div>`;
-  const parts = o => Object.entries(o).map(([k, v]) => `${esc(k)} <b>${v ?? '–'}</b>`).join(' · ');
   document.getElementById('regime').innerHTML = `<h2>국면 ${use('비중')}</h2>
     <p class="sub">위험선호와 유동성·크레딧을 각각 최근 2년 백분위(0~100)로 본다. 50이 기준.</p>
     <div class="regime"><div></div><div class="ax">유동성·크레딧 양호 (≥50)</div><div class="ax">유동성·크레딧 악화 (&lt;50)</div>
       <div class="ax">위험선호 높음<br>(≥50)</div>${cell(cells[0])}${cell(cells[1])}
       <div class="ax">위험선호 낮음<br>(&lt;50)</div>${cell(cells[2])}${cell(cells[3])}</div>
-    <div class="read">지금 읽으면 — 위험선호 <b>${R.risk}</b> (한 달 전 ${R.risk_prev}), 유동성·크레딧 <b>${R.liq}</b> (한 달 전 ${R.liq_prev}) → <b>${esc(R.cell)}</b>${R.cell !== R.cell_prev ? ` (한 달 전 ${esc(R.cell_prev)}에서 이동)` : ''}</div>
-    <p class="small muted" style="margin-top:8px">위험선호 구성(각 0~100): ${parts(R.risk_parts)}</p><p class="small muted">유동성·크레딧 구성: ${parts(R.liq_parts)}</p>
+    <div class="read">한 달 전과 비교 — 위험선호 <b>${R.risk_prev}</b> → <b>${R.risk}</b>, 유동성·크레딧 <b>${R.liq_prev}</b> → <b>${R.liq}</b>, ${R.cell !== R.cell_prev ? `<b>${esc(R.cell_prev)}</b>에서 <b>${esc(R.cell)}</b> 칸으로 이동` : `같은 <b>${esc(R.cell)}</b> 칸`}.</div>
     <p class="note">유동성·크레딧 축은 신용 스프레드·연준 순유동성·금융여건·달러·실질금리로 계산한다(<a class="lnk" href="weight.html">비중 탭</a>). 국면별 주식 비중은 사이트가 정하지 않는다 — 비중 탭의 '내 비중표'에 직접 적는다.</p>`;
 
   // 신호 요약
@@ -66,4 +85,4 @@
   document.querySelectorAll('#monitor tr.click').forEach(tr => tr.onclick = () => { location.href = `pair.html?a=kr_kospi&b=${tr.dataset.k}`; });
 
   document.getElementById('foot').innerHTML = `자료: Yahoo Finance · CBOE · KRX Open API · 한국투자증권 API · FRED · ECOS · 금융투자협회 · CFTC · FINRA · 종목 일봉(기존 DB). 계열 ${S.n_series}개, 하루 세 번(08:25·16:40·21:30) 갱신. 이 화면은 정보 정리용이며 매수·매도 권유가 아니다.`;
-})();
+});
