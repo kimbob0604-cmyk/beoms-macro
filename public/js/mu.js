@@ -71,7 +71,11 @@ const MU = (() => {
       document.dispatchEvent(new Event('themechange'));
     };
     // 머리 높이를 재서 그 아래에 붙는 막대(.stick)가 쓰게 한다 — 좁은 화면에서는 탭이 둘째 줄로 내려간다
-    const measure = () => document.documentElement.style.setProperty('--top-h', `${h.offsetHeight}px`);
+    const measure = () => {
+      document.documentElement.style.setProperty('--top-h', `${h.offsetHeight}px`);
+      const tabs = h.querySelector?.('.tabs'), on = tabs?.querySelector('.tab.on');       // 좁은 화면: 지금 탭이 옆으로 밀려 안 보이지 않게
+      if (on) { const over = on.getBoundingClientRect().right - tabs.getBoundingClientRect().right; if (over > 0) tabs.scrollLeft += over + 4; }
+    };
     measure();
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(h);
     health = UI.health({ place: badge => h.querySelector('.top-state').appendChild(badge), bannerIn: document.querySelector('main'), onRetry: retry });
