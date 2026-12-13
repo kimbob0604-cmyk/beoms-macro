@@ -40,7 +40,7 @@ MU.page(async () => {
     ${table(C.rows.map(r => row(r, { bp: true, bad: 'hi' })).join(''))}
     <div class="read">지금 읽으면 — 하이일드 <b>${num(hy.last)}%p</b>, 20일 동안 <b>${pm(C.hy20, 0, 'bp')}</b> ${C.hy20 >= 50 ? '→ <b>경보</b>(20일 +50bp 이상): 주식 비중을 줄이는 쪽의 신호' : C.hy20 <= -30 ? '→ 빠르게 좁혀지는 중: 위험선호 회복' : '→ 경보 기준(20일 +50bp)에는 못 미친다'}.
       수준은 최근 3년 중 상위 ${100 - hy.pct}%${ccc.pct >= 90 ? `, 가장 약한 등급(CCC)은 상위 ${100 - ccc.pct}%로 <b>아래 등급부터 벌어지는 중</b>` : ''}.</div><div class="ch"></div>`;
-  MChart.line($('credit').querySelector('.ch'), { series: [ser(C.series.hy_oas, '하이일드'), ser(C.series.bbb_oas, 'BBB'), ser(C.series.ccc_oas, 'CCC', { axis: 'r', color: 'var(--c6)' })], dec: 2, decR: 1, height: 220 });
+  CreditChart.draw($('credit').querySelector('.ch'), C);   // ECharts 시범: 이 차트만
 
   // 유동성
   $('liq').innerHTML = `<h2>연준 순유동성 · 금융여건 ${use('비중')} ${asof(L.date, 12)}</h2><p class="sub">순유동성 = 연준 총자산 − 재무부 계좌(TGA) − 역레포. 시장에 풀려 있는 달러의 양을 어림한 값.</p>
