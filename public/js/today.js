@@ -38,7 +38,7 @@ MU.page(async () => {
   const cells = [['순항', '추세 따라가기, 섹터 선택이 중요', 1, 1], ['과열·균열', '신규 매수 자제, 크레딧 주시', 1, 0], ['눌림', '타이밍 신호의 무게가 가장 큼', 0, 1], ['위기', '과매도 신호가 일찍 켜진다 — 확인 뒤에', 0, 0]];
   const cell = ([n, d]) => `<div class="cell${R.cell === n ? ' now' : R.cell_prev === n ? ' was' : ''}"><b>${n}${R.cell === n ? ' ← 지금' : R.cell_prev === n ? ' (한 달 전)' : ''}</b><span>${d}</span></div>`;
   document.getElementById('regime').innerHTML = `<h2>국면 ${use('비중')}</h2>
-    <p class="sub">위험선호와 유동성·크레딧을 각각 최근 2년 백분위(0~100)로 본다. 50이 기준.</p>
+    <p class="sub">위험선호와 유동성, 크레딧을 각각 백분위(0~100)로 본다. 일간 지표는 약 2년, 주간 지표는 약 5년 안에서의 위치. 50이 기준.</p>
     <div class="regime"><div></div><div class="ax">유동성·크레딧 양호 (≥50)</div><div class="ax">유동성·크레딧 악화 (&lt;50)</div>
       <div class="ax">위험선호 높음<br>(≥50)</div>${cell(cells[0])}${cell(cells[1])}
       <div class="ax">위험선호 낮음<br>(&lt;50)</div>${cell(cells[2])}${cell(cells[3])}</div>
@@ -84,5 +84,5 @@ MU.page(async () => {
     <div class="scroll-x"><table class="tbl"><thead><tr><th>지표</th><th>현재</th><th>1일</th><th>1주</th><th>1개월</th><th>연초 대비</th><th>z</th><th>52주 위치</th><th>60일</th><th>기준일</th></tr></thead><tbody>${body}</tbody></table></div>`;
   document.querySelectorAll('#monitor tr.click').forEach(tr => tr.onclick = () => { location.href = `pair.html?a=kr_kospi&b=${tr.dataset.k}`; });
 
-  document.getElementById('foot').innerHTML = `자료: Yahoo Finance · CBOE · KRX Open API · 한국투자증권 API · FRED · ECOS · 금융투자협회 · CFTC · FINRA · 종목 일봉(기존 DB). 계열 ${S.n_series}개, 하루 세 번(08:25·16:40·21:30) 갱신. 이 화면은 정보 정리용이며 매수·매도 권유가 아니다.`;
+  document.getElementById('foot').innerHTML = `자료: Yahoo Finance · CBOE · KRX Open API · 한국투자증권 API · FRED · ECOS · 금융투자협회 · CFTC · FINRA · 종목 일봉(기존 DB). 계열 ${S.n_series}개, 약 30분마다 갱신. 이 화면은 정보 정리용이며 매수·매도 권유가 아니다.`;
 });
