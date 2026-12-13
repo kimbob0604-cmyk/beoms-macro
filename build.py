@@ -92,15 +92,19 @@ def chg60_rank(s, sign=1, diff=False):
     return pct_rank(c), c
 
 
+def risk_score(S, at=None):
+    spec = [(name, f'{a}|{b}', lambda s: s.pct_change(60), 500, False) for name, (a, b) in zip(('고베타÷저변동', '경기소비÷필수소비', '동일가중÷시총가중', '신흥÷미국'), RISK)]
+    spec += [('VIX(역)', 'px:vix', lambda s: s, 500, True), ('60일선 위 종목 비율', 'kr:ma60', lambda s: s, 500, False)]
+    D = {f'{a}|{b}': ratio(S, a, b) for a, b in RISK if a in S and b in S}
+    D.update({k: S[k] for k in ('px:vix', 'kr:ma60') if k in S})
+    return build2.axis(D, spec, at)
+
+
 def regime(S):
     def score(at=None):
-        cut = (lambda s: s if at is None else s[s.index <= at])
-        risk = [pct_rank(cut(ratio(S, a, b).pct_change(60))) for a, b in RISK]
-        risk.append(None if (p := pct_rank(cut(S['px:vix']))) is None else 100 - p)
-        risk.append(pct_rank(cut(S['kr:ma60'])))
-        m = lambda v: r(np.mean([x for x in v if x is not None]), 0)
-        lq, lparts = build2.liq_score(S, at)
-        return m(risk), lq, [r(x, 0) for x in risk], lparts
+        rk, rparts, rasof = risk_score(S, at)
+        lq, lparts, lasof = build2.liq_score(S, at)
+        return rk, lq, rparts, lparts, rasof, lasof
     now = score()
     ago = S['px:spx'].index[-21]
     old = score(ago)
@@ -108,12 +112,11 @@ def regime(S):
     y = score(d1)
     w1 = S['px:spx'].index[-6]                  # 5거래일 전 — 오늘 탭 '매크로 점수'의 '전주 대비'
     wk = score(w1)
-    cell = lambda rk, lq: ('순항' if lq >= 50 else '과열·균열') if rk >= 50 else ('눌림' if lq >= 50 else '위기')
+    cell = lambda rk, lq: None if rk is None or lq is None else ('순항' if lq >= 50 else '과열·균열') if rk >= 50 else ('눌림' if lq >= 50 else '위기')
     return {'risk': now[0], 'liq': now[1], 'cell': cell(now[0], now[1]), 'risk_prev': old[0], 'liq_prev': old[1], 'cell_prev': cell(old[0], old[1]), 'prev_date': ago,
             'risk_d1': y[0], 'liq_d1': y[1], 'cell_d1': cell(y[0], y[1]), 'd1_date': d1,
             'risk_w1': wk[0], 'liq_w1': wk[1], 'w1_date': w1,
-            'risk_parts': dict(zip(['고베타÷저변동', '경기소비÷필수소비', '동일가중÷시총가중', '신흥÷미국', 'VIX(역)', '60일선 위 종목 비율'], now[2])),
-            'liq_parts': now[3]}
+            'risk_parts': now[2], 'liq_parts': now[3], 'risk_asof': now[4], 'liq_asof': now[5], 'min_parts': build2.MIN_PARTS}
 
 
 def us_to_kr(S):

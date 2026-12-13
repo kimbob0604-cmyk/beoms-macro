@@ -67,18 +67,33 @@ def evidence(px, mask, start):
 
 
 # ── 유동성·크레딧 축 (국면) ──
-def liq_score(S, at=None):
-    cut = (lambda s: s if at is None else s[s.index <= at])
-    parts = {
-        '하이일드 스프레드 60일 변화(역)': pct_rank(cut(-S['fred:hy_oas'].diff(60))),
-        'CCC 스프레드 60일 변화(역)': pct_rank(cut(-S['fred:ccc_oas'].diff(60))),
-        '연준 순유동성 13주 변화': pct_rank(cut(S['fred:netliq'].diff(13)), 260),
-        '금융여건 NFCI(역)': pct_rank(cut(-S['fred:nfci']), 260),
-        '달러 60일 변화(역)': pct_rank(cut(-S['px:dxy'].pct_change(60))),
-        '실질금리 60일 변화(역)': pct_rank(cut(-S['fred:real10y'].diff(60))),
-    }
+MIN_PARTS = 4       # 국면의 한 축은 6개 구성 중 이만큼 값이 있어야 점수를 낸다. 모자라면 점수 None → 화면에 '자료 부족'
+
+
+def axis(S, spec, at=None):
+    """spec: [(이름, 계열 key, 변환, 백분위 창)]. 돌려주는 값: (점수 또는 None, {이름: 백분위}, {이름: 기준일}). at 이 있으면 그날까지만 본다"""
+    parts, asof_ = {}, {}
+    for name, key, fn, window, invert in spec:
+        x = None
+        if key in S:
+            x = fn(S[key]) if at is None else fn(S[key])[lambda v: v.index <= at]
+            x = x.dropna()
+        p = None if x is None else pct_rank(x, window)
+        parts[name] = None if p is None else 100 - p if invert else p
+        asof_[name] = x.index[-1] if x is not None and len(x) else None
     v = [x for x in parts.values() if x is not None]
-    return (r(np.mean(v), 0) if v else None), {k: r(x, 0) for k, x in parts.items()}
+    return (r(np.mean(v), 0) if len(v) >= MIN_PARTS else None), {k: r(x, 0) for k, x in parts.items()}, asof_
+
+
+def liq_score(S, at=None):
+    return axis(S, [
+        ('하이일드 스프레드 60일 변화(역)', 'fred:hy_oas', lambda s: -s.diff(60), 500, False),
+        ('CCC 스프레드 60일 변화(역)', 'fred:ccc_oas', lambda s: -s.diff(60), 500, False),
+        ('연준 순유동성 13주 변화', 'fred:netliq', lambda s: s.diff(13), 260, False),
+        ('금융여건 NFCI(역)', 'fred:nfci', lambda s: -s, 260, False),
+        ('달러 60일 변화(역)', 'px:dxy', lambda s: -s.pct_change(60), 500, False),
+        ('실질금리 60일 변화(역)', 'fred:real10y', lambda s: -s.diff(60), 500, False),
+    ], at)
 
 
 # ── 파생 계열 ──
