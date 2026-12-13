@@ -45,6 +45,7 @@ class MinParts(unittest.TestCase):
     def test_short_history_is_not_scored(self):
         R = build.regime(series(n=100))                             # 60일 변화의 값이 40개뿐 → 백분위를 내지 않는다
         self.assertIsNone(R['liq_parts']['달러 60일 변화(역)'])
+        self.assertIsNone(R['liq_asof']['달러 60일 변화(역)'])
         self.assertIsNone(R['liq'])
         self.assertIsNone(R['cell'])
 

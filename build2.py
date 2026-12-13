@@ -80,7 +80,7 @@ def axis(S, spec, at=None):
             x = x.dropna()
         p = None if x is None else pct_rank(x, window)
         parts[name] = None if p is None else 100 - p if invert else p
-        asof_[name] = x.index[-1] if x is not None and len(x) else None
+        asof_[name] = x.index[-1] if p is not None else None          # 점수에 쓴 값이 있을 때만
     v = [x for x in parts.values() if x is not None]
     return (r(np.mean(v), 0) if len(v) >= MIN_PARTS else None), {k: r(x, 0) for k, x in parts.items()}, asof_
 

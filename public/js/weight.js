@@ -28,7 +28,7 @@ MU.page(async () => {
       <table class="tbl"><thead><tr><th>국면</th><th class="l">뜻</th><th>내 주식 비중 (%)</th></tr></thead><tbody>${CELLS.map(c => `<tr class="${c === R.cell ? 'sel' : ''}"><td class="b">${c}${c === R.cell ? ' ← 지금' : ''}</td>
         <td class="l small muted">${{ '순항': '위험선호 높음 · 돈줄 양호', '과열·균열': '위험선호 높음 · 돈줄 악화', '눌림': '위험선호 낮음 · 돈줄 양호', '위기': '위험선호 낮음 · 돈줄 악화' }[c]}</td>
         <td><input type="text" inputmode="numeric" data-c="${c}" value="${mine[c] ?? ''}" placeholder="–" style="width:70px;text-align:right"></td></tr>`).join('')}</tbody></table>
-      <div class="read">${cur != null && cur !== '' ? `지금 국면은 <b>${esc(R.cell)}</b> — 내가 정해 둔 주식 비중은 <b>${esc(cur)}%</b>.` : `지금 국면은 <b>${esc(R.cell)}</b>. 아직 이 칸의 비중을 적지 않았다.`}</div>
+      <div class="read">${!R.cell ? `지금 국면은 <b>자료 부족</b>(국면 구성이 ${R.min_parts ?? 4}개 미만이라 칸을 정하지 않는다).` : cur != null && cur !== '' ? `지금 국면은 <b>${esc(R.cell)}</b> — 내가 정해 둔 주식 비중은 <b>${esc(cur)}%</b>.` : `지금 국면은 <b>${esc(R.cell)}</b>. 아직 이 칸의 비중을 적지 않았다.`}</div>
       <p class="note">국면이 바뀌는 날 무엇을 할지 미리 정해 두는 용도다. 숫자를 바꾸면 바로 저장된다.</p>`;
     $('mine').querySelectorAll('input').forEach(i => i.onchange = () => { mine[i.dataset.c] = i.value.trim(); try { localStorage.setItem('macro.weights', JSON.stringify(mine)); } catch (e) {} drawMine(); });
   };
