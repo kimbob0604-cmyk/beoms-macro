@@ -7,6 +7,8 @@
 한국 폭 지표는 KRX Open API(다음 날 08시쯤)에서 전 종목 일봉을 직접 받아 채운다. 신용잔고·예탁금은 금융투자협회가 하루 늦게 올린다.
 KRX 선물·옵션도 다음 날 아침에 올라온다. 외국인 선물 순매수는 16:40 실행 때 그날 값 한 점을 쌓는다(과거를 내주는 곳이 없다).
 """
+import json
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -22,18 +24,29 @@ def main():
     log = ROOT / 'logs' / f'{datetime.now():%Y-%m-%d}.log'
     log.parent.mkdir(exist_ok=True)
     jobs = [] if '--build' in sys.argv else JOBS
+    built = datetime.now().strftime('%Y-%m-%d %H:%M')
+    env = {**os.environ, 'MACRO_BUILT': built}
+    results = {}                                  # gate.py 가 읽는 이번 실행 결과
+    report = log.parent / 'run_report.json'
+    report.unlink(missing_ok=True)                # 중간에 죽으면 앞 실행 보고가 남지 않게
     bad = 0
     with log.open('a', encoding='utf-8') as f:
         for name, cmd in [*jobs, ('build', ['build.py']), ('build_short', ['build_short.py'])]:   # build_short 는 build 뒤 (build 가 catalog 를 새로 쓴 뒤 바스켓 계열을 더한다)
             f.write(f'\n[{datetime.now():%H:%M:%S}] {name}\n')
             f.flush()
-            r = subprocess.run([sys.executable, *cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
+            try:
+                r = subprocess.run([sys.executable, *cmd], cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
+            except subprocess.TimeoutExpired:
+                f.write('시간 초과(30분)\n')
+                r = subprocess.CompletedProcess(cmd, 124)
+            results[name] = r.returncode
             if r.returncode:
                 bad += 1
                 if not name.startswith('build'):       # 수집 실패를 기록 (build 가 status.json 에 싣는다)
                     import store
                     store.log(store.connect(), name, False, f'종료 코드 {r.returncode}')
             print(f'{name}: {"정상" if not r.returncode else f"실패({r.returncode})"}')
+        report.write_text(json.dumps({'built': built, 'jobs': results}), encoding='utf-8')
         if jobs:      # 알림(꺼져 있으면 아무것도 보내지 않는다)
             subprocess.run([sys.executable, 'alert.py'], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=600)   # 정기 보고는 차트 캡처로 1~2분
             f.write(f'\n[{datetime.now():%H:%M:%S}] chartbook\n')

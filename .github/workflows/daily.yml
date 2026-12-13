@@ -84,9 +84,11 @@ jobs:
       - name: DB 받기
         if: steps.fresh.outputs.skip != 'true'
         run: python3 sync.py pull
+      # 수집이나 빌드가 실패해도 여기서는 멈추지 않는다: 모은 값은 DB 에 올리고, 배포만 아래 게이트에서 막는다
       - name: 수집·빌드
         if: steps.fresh.outputs.skip != 'true'
-        run: python3 run_daily.py --report || true
+        continue-on-error: true
+        run: python3 run_daily.py --report
       - name: 알림 미리보기
         if: inputs.preview
         run: python3 alert.py --preview ${{ inputs.group && '--group' || '' }}
@@ -96,6 +98,10 @@ jobs:
       - name: DB 올리기
         if: steps.fresh.outputs.skip != 'true' && !inputs.dry
         run: python3 sync.py push
+      # 수집과 빌드 실패, 빠진 파일, 시각 불일치, 핵심 구성 부족이면 여기서 실패 → 업로드와 배포를 건너뛰어 앞 배포본이 남는다
+      - name: 배포 전 점검
+        if: steps.fresh.outputs.skip != 'true'
+        run: python3 gate.py
       - name: 데이터를 잠가 배포본 만들기
         if: steps.fresh.outputs.skip != 'true' && !inputs.dry
         run: python3 site_crypt.py _site

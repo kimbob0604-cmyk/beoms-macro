@@ -5,6 +5,7 @@ timing.json   과매도 지표·신호판·과거 근거   sector.json  상대�
 s/<key>.json  페어 화면용 계열        catalog.json 계열 목록      glossary.json 지표 사전      status.json 신선도
 """
 import json
+import os
 import sys
 from datetime import date, datetime
 
@@ -226,7 +227,7 @@ def main():
     out = config.DATA
     (out / 's').mkdir(parents=True, exist_ok=True)
     dump = lambda name, obj: (out / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    now = datetime.now().strftime('%Y-%m-%d %H:%M')
+    now = os.environ.get('MACRO_BUILT') or datetime.now().strftime('%Y-%m-%d %H:%M')     # run_daily.py 가 한 실행의 시각을 넘긴다(gate.py 가 대조)
 
     # 크로스에셋 표
     mon = [row_of(k, S[k], M[k]) for k in S if M.get(k) and M[k]['grp'] in MON_GROUPS and k not in MON_SKIP and len(S[k].dropna()) > 30]
