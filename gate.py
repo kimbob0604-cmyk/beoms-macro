@@ -12,7 +12,7 @@ from pathlib import Path
 import config
 
 REPORT = config.ROOT / 'logs' / 'run_report.json'
-CORE = ('market', 'vol', 'breadth', 'fred', 'kr', 'sent')           # 실패하면 배포를 막는 수집기
+CORE = ('market', 'vol', 'breadth', 'fred', 'kr', 'sent', 'alert_calc')   # 실패하면 배포를 막는 수집기 (alert_calc 는 화면 파일을 직접 쓴다)
 BUILDS = ('build', 'build_short')
 # build.py 와 build_short.py 가 한 번의 실행에서 같은 시각(MACRO_BUILT)으로 쓰는 파일
 STAMPED = ('monitor', 'today', 'timing', 'sector', 'glossary', 'status', 'weight', 'flow', 'sentiment', 'credit', 'ib', 'cta', 'deriv', 'trend', 'bond', 'ref', 'short')
@@ -82,6 +82,8 @@ def check_content(D, data, errors):
         for side, size in (('bottom', 8), ('hot', 5)):
             conds = get('timing', 'boards', side, 'conds') or []
             need(len(conds) == size, f'{side} 신호판 조건이 {len(conds)}개다(있어야 할 수 {size})')
+    if 'timing' in D:
+        need(bool(get('timing', 'alert')), '투기 온도계가 빠졌다(build_alert 실패)')
     if 'sector' in D:
         for key in ('ratios', 'regions'):
             n = len(get('sector', key) or [])

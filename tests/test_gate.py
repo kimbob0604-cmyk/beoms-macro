@@ -22,7 +22,7 @@ def fixture(root):
     bodies.update({
         'today': {'regime': {'risk': 50, 'liq': 50, 'risk_parts': parts(6), 'liq_parts': parts(6)}},
         'monitor': {'rows': [0] * 57},
-        'timing': {'boards': {'bottom': {'conds': conds(8)}, 'hot': {'conds': conds(5)}}},
+        'timing': {'boards': {'bottom': {'conds': conds(8)}, 'hot': {'conds': conds(5)}}, 'alert': {'sectors': [], 'date': '2026-12-01'}},
         'sector': {'ratios': [0] * 14, 'regions': [0] * 12},
         'trend': {'idx': [0]},
         'short': {'pairs': [0]},
@@ -79,6 +79,12 @@ class Gate(unittest.TestCase):
         self.assertTrue(any('gpu' in w for w in warns))
         self.edit(self.report, lambda r: r['jobs'].update(market=1))
         self.assertBlocked('핵심 수집 실패: market')
+
+    def test_alert_calc_failure_and_missing_speculation_block(self):
+        self.edit(self.report, lambda r: r['jobs'].update(alert_calc=1))
+        self.assertBlocked('핵심 수집 실패: alert_calc')
+        self.edit(self.data / 'timing.json', lambda d: d.update(alert=None))
+        self.assertBlocked('투기 온도계')
 
     def test_missing_and_broken_files_block(self):
         (self.data / 'bond.json').unlink()

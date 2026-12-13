@@ -14,6 +14,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import gate
+
 ROOT = Path(__file__).resolve().parent
 JOBS = [('market', ['collect_market.py']), ('vol', ['collect_vol.py']), ('breadth', ['collect_breadth.py']), ('trend', ['collect_trend.py']),
         ('fred', ['collect_fred.py']), ('kr', ['collect_kr.py']), ('sent', ['collect_sent.py']), ('ib', ['collect_ib.py']), ('deriv', ['collect_deriv.py']),
@@ -24,8 +26,8 @@ def main():
     log = ROOT / 'logs' / f'{datetime.now():%Y-%m-%d}.log'
     log.parent.mkdir(exist_ok=True)
     jobs = [] if '--build' in sys.argv else JOBS
-    built = datetime.now().strftime('%Y-%m-%d %H:%M')
-    env = {**os.environ, 'MACRO_BUILT': built}
+    built = None                                   # build 를 부르기 직전에 정해 build 와 build_short 가 같이 쓴다
+    env = dict(os.environ)
     results = {}                                  # gate.py 가 읽는 이번 실행 결과
     report = log.parent / 'run_report.json'
     report.unlink(missing_ok=True)                # 중간에 죽으면 앞 실행 보고가 남지 않게
@@ -34,6 +36,8 @@ def main():
         for name, cmd in [*jobs, ('build', ['build.py']), ('build_short', ['build_short.py'])]:   # build_short 는 build 뒤 (build 가 catalog 를 새로 쓴 뒤 바스켓 계열을 더한다)
             f.write(f'\n[{datetime.now():%H:%M:%S}] {name}\n')
             f.flush()
+            if name == 'build':
+                built = env['MACRO_BUILT'] = datetime.now().strftime('%Y-%m-%d %H:%M')
             try:
                 r = subprocess.run([sys.executable, *cmd], cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
             except subprocess.TimeoutExpired:
@@ -47,7 +51,11 @@ def main():
                     store.log(store.connect(), name, False, f'종료 코드 {r.returncode}')
             print(f'{name}: {"정상" if not r.returncode else f"실패({r.returncode})"}')
         report.write_text(json.dumps({'built': built, 'jobs': results}), encoding='utf-8')
-        if jobs:      # 알림(꺼져 있으면 아무것도 보내지 않는다)
+        blocked = gate.check()[0] if jobs else []      # 배포가 막힐 데이터로는 알림도 보내지 않는다(보냈다는 기록도 남기지 않아 다음 정상 실행이 보낸다)
+        if blocked:
+            f.write(f'\n[{datetime.now():%H:%M:%S}] 배포 점검에 걸려 알림과 차트북을 건너뜀: {"; ".join(blocked)[:600]}\n')
+            print('알림: 배포 점검에 걸려 건너뜀')
+        elif jobs:    # 알림(꺼져 있으면 아무것도 보내지 않는다)
             subprocess.run([sys.executable, 'alert.py'], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=600)   # 정기 보고는 차트 캡처로 1~2분
             f.write(f'\n[{datetime.now():%H:%M:%S}] chartbook\n')
             f.flush()
