@@ -110,6 +110,16 @@ def rsi14(p):
     return (100 - 100 / (1 + up / dn)).where(p.notna())      # ewm 은 빈 날에 직전 값을 이어 붙인다 → 거래가 없는 날·상장폐지 뒤는 비운다
 
 
+def index_rows(c, key, src, days=90):
+    """혼자 돌 때 지수 종가(key)에 넣을 야후 값(src). 최근 90일은 이미 있는 날도 다시 쓴다.
+
+    30분마다 돌아서 그날 처음 본 값은 장중 값이다. 없는 날만 채우면 그 값이 종가로 굳는다(2026-11-20~12-11 16일이 그랬다).
+    90일은 야후 값을 다시 받는 폭(collect_market.py, 최근 3개월)과 같고, 그보다 오래 멈췄으면 멈춘 날부터 잇는다."""
+    last = c.execute('SELECT max(date) FROM series WHERE key=?', (key,)).fetchone()[0] or '1900-01-01'
+    start = min(last, (date.today() - timedelta(days=days)).isoformat())
+    return [(d, round(v, 2)) for d, v in c.execute('SELECT date, value FROM series WHERE key=? AND date>=? AND value IS NOT NULL ORDER BY date', (src, start))]
+
+
 def main():
     full = '--full' in sys.argv
     c = store.connect()
@@ -146,10 +156,8 @@ def main():
         nm, unit, dec = NAMES[k]
         rows += store.put(c, k, list(zip(s.index, s.round(2))), name=nm, grp='한국 폭', unit=unit, source='종목 일봉', freq='매일', use='타이밍', diff=1, dec=dec)
     for code, key, nm in (('KOSPI', 'kr:kospi', 'KOSPI (종가)'), ('KOSDAQ', 'kr:kosdaq', 'KOSDAQ (종가)')):
-        if own:      # 지수 종가는 야후 값으로 잇는다(이미 있는 날은 그대로 두고 그 뒤 날짜만)
-            lastd = c.execute('SELECT max(date) FROM series WHERE key=?', (key,)).fetchone()[0] or '1900-01-01'
-            new = c.execute('SELECT date, value FROM series WHERE key=? AND date>? ORDER BY date', (f'px:{code.lower()}', lastd)).fetchall()
-            rows += store.put(c, key, new, name=nm, grp='한국 폭', unit='', source='Yahoo Finance', freq='매일', use='흐름', diff=0, dec=2)
+        if own:
+            rows += store.put(c, key, index_rows(c, key, f'px:{code.lower()}'), name=nm, grp='한국 폭', unit='', source='Yahoo Finance', freq='매일', use='흐름', diff=0, dec=2)
             continue
         s = idx[idx.code == code].sort_values('date')
         rows += store.put(c, key, list(zip(s.date, s.close)), name=nm, grp='한국 폭', unit='', source='기존 대시보드 DB', freq='매일', use='흐름', diff=0, dec=2)
