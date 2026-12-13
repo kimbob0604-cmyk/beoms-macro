@@ -61,9 +61,9 @@ def head(now, tag=''):
 
 def regime_line(T):
     R = T['regime']
-    same = R['cell'] == R.get('cell_prev')
-    return (f"<b>국면 {esc(R['cell'])}</b>  위험선호 {num(R['risk'])} · 유동성·크레딧 {num(R['liq'])}"
-            + (f"  <i>(한 달 전에도 {esc(R['cell_prev'])})</i>" if same else f"  <i>(한 달 전 {esc(R.get('cell_prev') or '–')})</i>"))
+    now, prev = R['cell'] or '자료 부족', R.get('cell_prev') or '자료 부족'
+    return (f"<b>국면 {esc(now)}</b>  위험선호 {num(R['risk'])}, 유동성과 크레딧 {num(R['liq'])}"
+            + (f"  <i>(한 달 전에도 {esc(prev)})</i>" if now == prev else f"  <i>(한 달 전 {esc(prev)})</i>"))
 
 
 def snapshot(T):
@@ -321,7 +321,8 @@ def summary_line(T):
     """맨 위 한 줄: 국면 · 신호 · 심리를 이어 붙인다 (판단·권유 없이 지금 상태만)"""
     R, B, H, fg = T['regime'], T['bottom'], T['hot'], T.get('fg') or {}
     kr, cnn = (fg.get('kr') or {}).get('last'), (fg.get('cnn') or {}).get('last')
-    move_ = f"{R['cell']} 국면 유지" if R['cell'] == R.get('cell_prev') else f"{R.get('cell_prev')} → {R['cell']} 국면 전환"
+    now, prev = R['cell'], R.get('cell_prev')
+    move_ = '국면 자료 부족' if now is None else f"{now} 국면" if prev is None else f"{now} 국면 유지" if now == prev else f"{prev} → {now} 국면 전환"
     sig = f"바닥 신호 {B['count']}/{B['max']}" + (f" · 과열 신호 {H['count']}/{H['max']}" if H['count'] else '')
     mood = f"심리 {fear_word(min(x for x in (kr, cnn) if x is not None))}" if kr is not None or cnn is not None else ''
     return esc(' · '.join(x for x in (move_, sig, mood) if x))
@@ -344,9 +345,9 @@ def report_text(T, S, shots, now, tag='', link=True):
         return ' · '.join(esc(x) for x in xs if x)
 
     sec('크게 움직인 숫자', big_moves())
-    rp = [R['risk_d1'], R['liq_d1']] if R.get('risk_d1') is not None else None      # 직전 거래일 점수(build.regime)
-    sec('국면', [f"{esc(R['cell'])} — 위험선호 {num(R['risk'])}" + (f" ({small(R['risk'] - rp[0], 0)})" if rp else '') + f" · 유동성·크레딧 {num(R['liq'])}"
-                 + (f" ({small(R['liq'] - rp[1], 0)})" if rp else '') + f" <i>한 달 전 {num(R.get('risk_prev'))} · {num(R.get('liq_prev'))}</i>"])
+    d1 = lambda k: f" ({small(R[k] - R[f'{k}_d1'], 0)})" if R.get(k) is not None and R.get(f'{k}_d1') is not None else ''      # 직전 거래일 점수(build.regime)
+    sec('국면', [f"{esc(R['cell'] or '자료 부족')} — 위험선호 {num(R['risk'])}{d1('risk')}, 유동성과 크레딧 {num(R['liq'])}{d1('liq')}"
+                 + f" <i>한 달 전 {num(R.get('risk_prev'))}, {num(R.get('liq_prev'))}</i>"])
     sec('시장', market_lines())
     cnt = lambda now_, prev_: f" ({pts(now_ - prev_, 0)})" if prev_ is not None and now_ != prev_ else ' (그대로)' if prev_ is not None else ''
     sig = [f"바닥 {B['count']}/{B['max']}{cnt(B['count'], bp)} · 과열 {H['count']}/{H['max']}{cnt(H['count'], hp)}"]

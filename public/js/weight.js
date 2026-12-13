@@ -13,8 +13,9 @@ MU.page(async () => {
 
   // 국면
   $('regime').innerHTML = `<h2>국면 — 유동성·크레딧 축 ${use('비중')}</h2><p class="sub">50 아래면 돈줄이 조이는 쪽. 오늘 탭의 국면 표에서 가로축으로 쓴다.</p>
-    <div class="big">${R.liq}<small> / 100 · 한 달 전 ${R.liq_prev}</small></div>${MU.parts(R.liq_parts, 'lo')}
-    <div class="read">지금 읽으면 — 위험선호 <b>${R.risk}</b>, 유동성·크레딧 <b>${R.liq}</b> → <b>${esc(R.cell)}</b>${R.cell !== R.cell_prev ? ` (한 달 전 ${esc(R.cell_prev)})` : ' (한 달 전과 같은 칸)'}. 점수가 낮은 항목이 지금 발목을 잡는 쪽이다.</div>
+    <div class="big">${R.liq ?? '자료 부족'}<small>${R.liq == null ? ` (값 있는 구성이 ${R.min_parts ?? 4}개 미만)` : ' / 100'}, 한 달 전 ${R.liq_prev ?? '–'}</small></div>${MU.parts(R.liq_parts, 'lo')}
+    <p class="small muted">구성별 기준일: ${Object.entries(R.liq_asof || {}).map(([k, d]) => `${MU.esc(k)} ${d ? MU.esc(MU.md(d)) : '없음'}`).join(', ')}</p>
+    <div class="read">지금 읽으면 — 위험선호 <b>${R.risk ?? '자료 부족'}</b>, 유동성과 크레딧 <b>${R.liq ?? '자료 부족'}</b> → <b>${esc(R.cell || '자료 부족')}</b>${!R.cell || !R.cell_prev ? '' : R.cell !== R.cell_prev ? ` (한 달 전 ${esc(R.cell_prev)})` : ' (한 달 전과 같은 칸)'}. 점수가 낮은 항목이 지금 발목을 잡는 쪽이다.</div>
     <p class="note">각 항목은 최근 2년(주간 자료는 5년) 중 지금이 몇 %에 있는지다. '(역)'은 오를수록 나쁜 지표라 뒤집어 계산했다는 뜻.</p>`;
 
   // 내 비중표 — 사이트는 정해 주지 않는다. 내가 정한 값만 보여 준다.
@@ -27,7 +28,7 @@ MU.page(async () => {
       <table class="tbl"><thead><tr><th>국면</th><th class="l">뜻</th><th>내 주식 비중 (%)</th></tr></thead><tbody>${CELLS.map(c => `<tr class="${c === R.cell ? 'sel' : ''}"><td class="b">${c}${c === R.cell ? ' ← 지금' : ''}</td>
         <td class="l small muted">${{ '순항': '위험선호 높음 · 돈줄 양호', '과열·균열': '위험선호 높음 · 돈줄 악화', '눌림': '위험선호 낮음 · 돈줄 양호', '위기': '위험선호 낮음 · 돈줄 악화' }[c]}</td>
         <td><input type="text" inputmode="numeric" data-c="${c}" value="${mine[c] ?? ''}" placeholder="–" style="width:70px;text-align:right"></td></tr>`).join('')}</tbody></table>
-      <div class="read">${cur != null && cur !== '' ? `지금 국면은 <b>${esc(R.cell)}</b> — 내가 정해 둔 주식 비중은 <b>${esc(cur)}%</b>.` : `지금 국면은 <b>${esc(R.cell)}</b>. 아직 이 칸의 비중을 적지 않았다.`}</div>
+      <div class="read">${!R.cell ? `지금 국면은 <b>자료 부족</b>(국면 구성이 ${R.min_parts ?? 4}개 미만이라 칸을 정하지 않는다).` : cur != null && cur !== '' ? `지금 국면은 <b>${esc(R.cell)}</b> — 내가 정해 둔 주식 비중은 <b>${esc(cur)}%</b>.` : `지금 국면은 <b>${esc(R.cell)}</b>. 아직 이 칸의 비중을 적지 않았다.`}</div>
       <p class="note">국면이 바뀌는 날 무엇을 할지 미리 정해 두는 용도다. 숫자를 바꾸면 바로 저장된다.</p>`;
     $('mine').querySelectorAll('input').forEach(i => i.onchange = () => { mine[i.dataset.c] = i.value.trim(); try { localStorage.setItem('macro.weights', JSON.stringify(mine)); } catch (e) {} drawMine(); });
   };
