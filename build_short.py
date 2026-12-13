@@ -9,6 +9,7 @@
 3) 모의 포트 규율 — 개인 자료(private/)라 여기에 싣지 않는다. 규칙 문장만 싣고 숫자는 paper.py report·md 로 본다
 """
 import json
+import os
 import re
 import sys
 from datetime import datetime
@@ -207,7 +208,7 @@ def main():
     out = config.DATA
     (out / 's').mkdir(parents=True, exist_ok=True)
     dump = lambda name, obj: (out / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    now = datetime.now().strftime('%Y-%m-%d %H:%M')
+    now = os.environ.get('MACRO_BUILT') or datetime.now().strftime('%Y-%m-%d %H:%M')     # 위 build.py 와 같은 시각
     G = growth()
     mk, chart = market_rows(c, G)
     SD = short_frame(c)

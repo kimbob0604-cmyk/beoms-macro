@@ -1,13 +1,15 @@
-// 화면 상태 공통(Beom's Macro): 자리표시(skeleton) · 머리의 데이터 상태(정상/갱신 중/오류/오래됨)와 경고 띠 · 알림(toast). 2026-12-12
+// 화면 상태 공통(Beom's Macro): 자리표시(skeleton), 머리의 데이터 상태(정상, 갱신 중, 주의, 오류)와 경고 띠, 알림(toast). 2026-12-12
 // 모든 public/*.html 이 mu.js 보다 먼저 부른다. 데이터를 받고 다시 받는 일은 mu.js 가 하고, 여기서는 그 결과를 보이기만 한다.
 // 자리표시는 카드에 data-sk="모양" 을 적으면 mu.js 가 넣는다. 모양은 ui.css 가 macro.css 의 색 변수로 그린다.
 (() => {
-  // '오래됨': 화면 데이터의 built(한국 시각)가 이 시간보다 오래됐을 때. 클라우드는 밤·주말 구분 없이 30분마다 수집·빌드한다
-  // (daily.yml 매시 7·37분 + tick.yml 05·35분, 20분 안에 올렸으면 건너뜀) → 평소 공백은 1시간 안쪽이고, 12시간은 스무 번 넘게 거른 것.
-  const STALE_HOURS = 12;
-  const LABEL = { ok: '정상', busy: '갱신 중', error: '오류', stale: '오래됨' };
+  // 화면 데이터의 built(한국 시각) 나이로 본다. 클라우드는 밤과 주말 구분 없이 30분마다 수집하고 빌드한다
+  // (daily.yml 매시 7분과 37분, tick.yml 05분과 35분, 20분 안에 올렸으면 건너뜀) → 평소 공백은 1시간 안쪽이다.
+  // 90분이 넘으면 '주의'(두 번쯤 거름), 3시간이 넘으면 '오류'(갱신이 멈췄거나 배포 점검에 걸림).
+  const WARN_MIN = 90, ERROR_MIN = 180;
+  const LABEL = { ok: '정상', busy: '갱신 중', stale: '주의', error: '오류' };
   const when = at => { const m = String(at).match(/^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)/); return m ? `${+m[1]}/${+m[2]} ${m[3]}` : String(at); };
-  const isOld = at => Date.now() - Date.parse(`${String(at).replace(' ', 'T')}+09:00`) > STALE_HOURS * 36e5;
+  const ageMin = at => (Date.now() - Date.parse(`${String(at).replace(' ', 'T')}+09:00`)) / 6e4;
+  const level = at => (!at ? '' : ageMin(at) > ERROR_MIN ? 'error' : ageMin(at) > WARN_MIN ? 'stale' : '');
 
   // ---------- 자리표시: 카드 안에 들어갈 제목 · 표 · 차트 모양의 회색 블록 ----------
   const bar = (w, h) => `<i class="sk-b" style="width:${w};height:${h}px"></i>`;
@@ -33,7 +35,7 @@
   }
 
   // ---------- 데이터 상태 표시 + 경고 띠 ----------
-  // place(badge) 로 표시를 붙이고, bannerIn 맨 앞에 띠를 둔다. 띠는 오류·오래됨일 때만 보인다.
+  // place(badge) 로 표시를 붙이고, bannerIn 맨 앞에 띠를 둔다. 띠는 주의와 오류일 때만 보인다.
   // update 의 인자: busy 받는 중 · at 데이터 기준 시각 · shown 지금 화면에 그려진 데이터의 시각 · loadError 받기 실패 까닭 · failed [[수집 작업, 시각]]
   function health({ place, bannerIn, onRetry }) {
     const badge = document.createElement('span');
@@ -48,16 +50,17 @@
     let painted = '', badged = '';
 
     function update({ busy = false, at = '', shown = '', loadError = '', failed = [] }) {
-      const old = !!at && isOld(at);
+      const age = level(at);
       const bad = !!loadError || failed.length > 0;
-      const state = busy ? 'busy' : bad ? 'error' : old ? 'stale' : 'ok';
-      const note = busy ? '' : loadError ? '받기 실패' : failed.length ? '수집 실패' : old ? `${STALE_HOURS}시간 넘음` : '';
+      const state = busy ? 'busy' : bad || age === 'error' ? 'error' : age === 'stale' ? 'stale' : 'ok';
+      const span_ = age === 'error' ? `${ERROR_MIN / 60}시간` : `${WARN_MIN}분`;
+      const note = busy ? '' : loadError ? '받기 실패' : failed.length ? '수집 실패' : age ? `${span_} 넘음` : '';
       if (badged !== state + note) {          // 같으면 다시 쓰지 않는다 — 화면 낭독기가 되풀이해 읽지 않게
         badged = state + note;
         badge.dataset.state = state;
         badge.innerHTML = `<i aria-hidden="true"></i>${LABEL[state]}${note ? `<small>${note}</small>` : ''}`;
       }
-      badge.title = at ? `데이터 ${when(at)} 기준 · ${STALE_HOURS}시간 넘으면 오래됨` : '';
+      badge.title = at ? `데이터 ${when(at)} 기준, ${WARN_MIN}분 넘으면 주의, ${ERROR_MIN / 60}시간 넘으면 오류` : '';
       const btn = banner.querySelector('button');
       if (busy) { if (btn) btn.disabled = true; return; }
       if (state === 'ok') { banner.hidden = true; banner.textContent = ''; painted = ''; return; }
@@ -66,7 +69,7 @@
         loadError && (shown ? `새 데이터를 받지 못했다(${loadError}). 화면의 숫자는 ${when(shown)} 것이다.`
           : `데이터를 불러오지 못했다(${loadError}).${local ? ' 이 컴퓨터에서는 python3 run_daily.py 를 먼저 실행.' : ''}`),
         failed.length && `수집 실패 ${failed.length}건: ${failed.slice(0, 6).map(([k, t]) => `${k}(${when(t)})`).join(', ')}${failed.length > 6 ? ' …' : ''} — 그 데이터는 앞서 받은 값이다.`,
-        old && `데이터 기준 ${when(at)} — ${STALE_HOURS}시간 넘게 지났다(평소에는 30분마다 갱신).`,
+        age && `데이터 기준 ${when(at)}, ${span_} 넘게 지났다(평소에는 30분마다 갱신).`,
       ].filter(Boolean).join(' ');
       if (painted !== state + text) {
         painted = state + text;
@@ -116,5 +119,5 @@
   }
 
   mountBox();                              // 알림 영역은 미리 있어야 화면 낭독기가 첫 알림을 읽는다
-  window.UI = { skeleton, settle, health, toast, when, STALE_HOURS };
+  window.UI = { skeleton, settle, health, toast, when, level, WARN_MIN, ERROR_MIN };
 })();

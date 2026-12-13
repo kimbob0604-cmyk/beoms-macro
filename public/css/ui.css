@@ -17,7 +17,7 @@
 .ui-status[data-state="error"] i { background: var(--up); }
 .ui-status[data-state="stale"] i { background: var(--warn); }
 
-/* 경고 띠: 오류·오래됨일 때만 */
+/* 경고 띠: 주의와 오류일 때만 */
 .ui-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 0 0 14px; padding: 11px 14px;
   border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--card)); color: var(--text); font-size: 13px; }
 .ui-banner[hidden] { display: none; }
