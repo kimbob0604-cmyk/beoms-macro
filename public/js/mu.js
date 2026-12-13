@@ -80,7 +80,7 @@ const MU = (() => {
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(h);
     health = UI.health({ place: badge => h.querySelector('.top-state').appendChild(badge), bannerIn: document.querySelector('main'), onRetry: retry });
     loadStatus();
-    setInterval(paint, 60000);      // 오래 열어 둔 화면도 '오래됨'으로 바뀌게
+    setInterval(paint, 60000);      // 오래 열어 둔 화면도 '주의'나 '오류'로 바뀌게
     paint();
   }
   const built = t => { if (t) builtAt = t; paint(); };
