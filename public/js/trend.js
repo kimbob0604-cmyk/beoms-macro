@@ -51,8 +51,8 @@ MU.page(async () => {
       pts.forEach(([d, v]) => { const r = runs.at(-1); if (r && r.v === v) r.e = d; else runs.push({ v, s: d, e: d }); });
       runs.forEach((r, j) => {
         const x0 = X(r.s), x1 = j + 1 < runs.length ? X(runs[j + 1].s) : X(r.e) + 2;
-        svg += `<rect x="${x0.toFixed(1)}" y="${y}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${rowH}" fill="${COL[r.v]}" opacity="${j === runs.length - 1 ? .95 : .55}"/>`;
-        if (x1 - x0 > 46) svg += `<text x="${(x0 + 4).toFixed(1)}" y="${y + rowH / 2 + 4}" font-size="11" fill="#fff">${NAME[r.v]}${x1 - x0 > 110 ? ' ' + MU.md(r.s) + '~' : ''}</text>`;
+        svg += `<rect x="${x0.toFixed(1)}" y="${y}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${rowH}" fill="${COL[r.v]}" opacity="${j === runs.length - 1 ? .45 : .28}"/>`;
+        if (x1 - x0 > 46) svg += `<text x="${(x0 + 4).toFixed(1)}" y="${y + rowH / 2 + 4}" font-size="11" fill="var(--text)">${NAME[r.v]}${x1 - x0 > 110 ? ' ' + MU.md(r.s) + '~' : ''}</text>`;
       });
       svg += `<text x="${L - 8}" y="${y + rowH / 2 + 4}" text-anchor="end" font-size="12" font-weight="700" fill="var(--text)">${esc(x.name)}</text>`;
       const prev = pts.length > 1 ? pts.at(-2)[1] : null, now = pts.at(-1)?.[1];
