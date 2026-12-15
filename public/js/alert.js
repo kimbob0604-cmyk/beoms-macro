@@ -88,7 +88,7 @@ MU.page(async () => {
     $('tb').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { const d = $('d-' + tr.dataset.id); d.hidden = !d.hidden; tr.classList.toggle('sel', !d.hidden); });
   };
   $('list').innerHTML = `<h2>종목별 문턱 가격 — 투자경고·위험 해제, 지정예고</h2><p class="sub">걸린 조건·해제 조건·판단일을 종목마다. 줄을 누르면 조건별 기준가·필요 가격(● 충족 ○ 아님 ? 모름)이 펼쳐진다.</p>
-    <div class="inp-row stick-in"><input type="search" id="${P}q" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
+    <div class="inp-row stick-in"><input type="search" id="${P}q" aria-label="종목명 또는 코드 검색" placeholder="종목명·코드" style="width:180px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)"></div>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>종목</th><th>지정·예고일</th><th>판단일</th><th>지금/종가</th><th>문턱</th><th>거리</th><th class="l">판정</th><th></th></tr></thead><tbody id="${P}tb"></tbody></table></div>`;
   $('q').oninput = e => { q = e.target.value.trim(); draw(); };
   draw();

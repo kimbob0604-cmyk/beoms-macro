@@ -1,17 +1,17 @@
 /* Beom's Macro — Beom's Dashboard 와 같은 색·틀. 한국 관례: 상승=빨강, 하락=파랑 */
 :root {
-  --bg: #f4f5f7; --card: #fff; --text: #191f28; --sub: #4e5968; --muted: #8b95a1; --line: #e9ebee;
-  --chip: #f2f4f6; --chip-on: #fff; --up: #d6453d; --down: #3a6fd8;
+  --bg: #f4f5f7; --card: #fff; --text: #191f28; --sub: #4e5968; --muted: #687079; --line: #e9ebee;
+  --chip: #f2f4f6; --chip-on: #fff; --up: #c74039; --down: #386bcf;
   --shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.05);
-  --accent: #3182f6; --hover: #f7f8fa; --head-bg: rgba(255,255,255,.86); --grid: #eef0f3; --tip-bg: rgba(255,255,255,.97);
+  --accent: #2a70d4; --hover: #f7f8fa; --head-bg: rgba(255,255,255,.86); --grid: #eef0f3; --tip-bg: rgba(255,255,255,.97);
   --c1: #3182f6; --c2: #f08a24; --c3: #14a39a; --c4: #9b6bd3; --c5: #8b95a1; --c6: #d6453d;
-  --ok: #14a39a; --warn: #e08a00; --on-bg: #e7f6f4; --hot-bg: #fdecea;
-  --u-flow: #3182f6; --u-timing: #d6453d; --u-weight: #9b6bd3; --u-sector: #14a39a;
+  --ok: #14a39a; --warn: #9e6100; --on-bg: #e7f6f4; --hot-bg: #fdecea;
+  --u-flow: #286ac8; --u-timing: #c74039; --u-weight: #8153bd; --u-sector: #0e756f;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101216; --card: #191c22; --text: #e8eaed; --sub: #b0b8c1; --muted: #7d8590; --line: #2a2e36;
+    --bg: #101216; --card: #191c22; --text: #e8eaed; --sub: #b0b8c1; --muted: #878f99; --line: #2a2e36;
     --chip: #242832; --chip-on: #343a46; --up: #ff7a72; --down: #6f9bff; --shadow: none; --accent: #4b93ff; --hover: #20242c;
     --head-bg: rgba(25,28,34,.86); --grid: #242832; --tip-bg: rgba(32,36,44,.97);
     --c1: #4b93ff; --c2: #ff9d45; --c3: #2fc4b8; --c4: #b48ae8; --c5: #7d8590; --c6: #ff7a72;
@@ -21,7 +21,7 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #101216; --card: #191c22; --text: #e8eaed; --sub: #b0b8c1; --muted: #7d8590; --line: #2a2e36;
+  --bg: #101216; --card: #191c22; --text: #e8eaed; --sub: #b0b8c1; --muted: #878f99; --line: #2a2e36;
   --chip: #242832; --chip-on: #343a46; --up: #ff7a72; --down: #6f9bff; --shadow: none; --accent: #4b93ff; --hover: #20242c;
   --head-bg: rgba(25,28,34,.86); --grid: #242832; --tip-bg: rgba(32,36,44,.97);
   --c1: #4b93ff; --c2: #ff9d45; --c3: #2fc4b8; --c4: #b48ae8; --c5: #7d8590; --c6: #ff7a72;
@@ -171,7 +171,7 @@ a.lnk { text-decoration: underline; text-underline-offset: 2px; }
 .kpis span { font-size: 12px; color: var(--muted); } .kpis b { font-size: 20px; }
 .tag { display: inline-block; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--chip); }
 .tag.go { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down); }
-.tag.hot { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.tag.hot { background: color-mix(in srgb, var(--up) 16%, transparent); color: color-mix(in srgb, var(--up) 75%, var(--text)); }
 .tag.stay { background: color-mix(in srgb, var(--c2) 18%, transparent); color: var(--c2); }
 .tag.wait { color: var(--sub); } .tag.none, .tag.q { color: var(--muted); font-weight: 600; }
 .pill { display: inline-flex; align-items: center; gap: 4px; margin: 2px 6px 2px 0; }

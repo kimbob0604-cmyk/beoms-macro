@@ -33,8 +33,8 @@ MU.page(async () => {
     }).join('');
     $('names').innerHTML = `<h2>기업별 — 주가와 5년 CDS ${use('섹터')} ${asof(D.names[0].date)}</h2><p class="sub">주가는 매일 자동. CDS 는 기사에 나온 값(가장 최근 것)과 그 직전 값의 차이. 같은 회사라도 기사마다 집계 기관이 달라 몇 bp 는 어긋난다.</p>
       <div class="scroll-x"><table class="tbl"><thead><tr><th>기업</th><th>주가($)</th><th>1개월</th><th>3개월</th><th>52주 고점 대비</th><th>120일</th><th>5년 CDS</th><th>직전 대비</th><th class="l">날짜 · 출처</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="inp-row"><b>CDS 값 적어 두기</b><select id="c-key">${D.names.map(n => `<option value="${n.key}">${esc(n.name)}</option>`).join('')}</select>
-        <input type="date" id="c-date" value="${new Date().toISOString().slice(0, 10)}"><input type="number" id="c-bp" placeholder="bp" style="width:90px"><input type="text" id="c-src" placeholder="출처 (예: 블룸버그 기사)" style="width:220px"><button class="btn" id="c-add">추가</button></div>
+      <div class="inp-row"><b>CDS 값 적어 두기</b><select id="c-key" aria-label="CDS 종목">${D.names.map(n => `<option value="${n.key}">${esc(n.name)}</option>`).join('')}</select>
+        <input type="date" id="c-date" aria-label="기준 날짜" value="${new Date().toISOString().slice(0, 10)}"><input type="number" id="c-bp" aria-label="CDS 값 (bp)" placeholder="bp" style="width:90px"><input type="text" id="c-src" aria-label="출처" placeholder="출처 (예: 블룸버그 기사)" style="width:220px"><button class="btn" id="c-add">추가</button></div>
       <p class="note">여기서 추가한 값은 이 브라우저에만 남는다. 계속 쌓으려면 프로젝트 폴더의 <code>cds_input.json</code> 에 한 줄 추가하면 다음 갱신부터 모든 화면에 반영된다. 읽는 법: 100bp 아래 = 우량, 300bp 안팎 = 투기등급 경계, 1,000bp 이상 = 부도 위험을 진지하게 가격에 넣는 수준.</p>`;
     $('c-add').onclick = () => {
       const bp = parseFloat($('c-bp').value), date = $('c-date').value;
