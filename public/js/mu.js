@@ -1,7 +1,5 @@
 // Beom's Macro 공통: 머리(탭)·테마·숫자 포맷·용도 배지·작은 선 그림
 const MU = (() => {
-  const TABS = [['index.html', '오늘', 'today'], ['timing.html', '타이밍', 'timing'], ['alert.html', '시장경보', 'alert'], ['trend.html', '추세추종', 'trend'], ['bond.html', '채권·유동성', 'bond'], ['weight.html', '비중', 'weight'], ['sector.html', '섹터', 'sector'], ['flow.html', '수급', 'flow'], ['credit.html', 'AI 크레딧', 'credit'], ['ref.html', '참고 차트', 'ref'], ['deriv.html', '파생·평단', 'deriv'], ['short.html', '숏커버·펀딩숏', 'short'], ['ib.html', 'IB 지표판', 'ib'], ['pair.html', '페어·상관', 'pair'], ['glossary.html', '지표 사전', 'glossary']];
-  const SOON = [];
   const USE = { '흐름': 'flow', '타이밍': 'timing', '비중': 'weight', '섹터': 'sector' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -60,7 +58,7 @@ const MU = (() => {
     if (document.querySelector('header.top')) return;      // '다시 받기'로 화면 함수를 다시 부를 때
     const h = document.createElement('header');
     h.className = 'top';
-    h.innerHTML = `<div class="brand">Beom's Macro</div><nav class="tabs">${TABS.map(([u, n, id]) => `<a class="tab${id === active ? ' on' : ''}" href="${u}">${n}</a>`).join('')}${SOON.map(n => `<span class="tab off" title="다음 단계에서 추가">${n}</span>`).join('')}</nav>
+    h.innerHTML = `<a class="brand" href="index.html">Beom's Macro</a>${NAV.html('macro', active)}
       <div class="top-right"><span class="top-state"><span id="built"></span></span><button id="theme" class="icon-btn" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button></div>`;
     document.body.prepend(h);
     document.getElementById('theme').onclick = () => {
@@ -73,8 +71,7 @@ const MU = (() => {
     // 머리 높이를 재서 그 아래에 붙는 막대(.stick)가 쓰게 한다 — 좁은 화면에서는 탭이 둘째 줄로 내려간다
     const measure = () => {
       document.documentElement.style.setProperty('--top-h', `${h.offsetHeight}px`);
-      const tabs = h.querySelector?.('.tabs'), on = tabs?.querySelector('.tab.on');       // 좁은 화면: 지금 탭이 옆으로 밀려 안 보이지 않게
-      if (on) { const over = on.getBoundingClientRect().right - tabs.getBoundingClientRect().right; if (over > 0) tabs.scrollLeft += over + 4; }
+      NAV.reveal(h);
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(h);
@@ -115,6 +112,7 @@ const MU = (() => {
           const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: lock.iter }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
           if (!(await ok(k))) { msg.textContent = '암호가 맞지 않는다.'; return; }
           try { localStorage.setItem(id, btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw', k))))); } catch (e) {}
+          await NAV.shareKey('macro', box.querySelector('#lock-pw').value);
           box.remove();
           resolve(k);
         };
