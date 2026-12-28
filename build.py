@@ -93,11 +93,17 @@ def chg60_rank(s, sign=1, diff=False):
     return pct_rank(c), c
 
 
-def risk_score(S, at=None):
+def risk_parts(S):
+    """위험선호 축의 재료(비율 계열, VIX, 60일선 위 비율)와 구성 목록. risk_score 와 build_sim.py(지난 날의 점수)가 같이 쓴다"""
     spec = [(name, f'{a}|{b}', lambda s: s.pct_change(60), 500, False) for name, (a, b) in zip(('고베타÷저변동', '경기소비÷필수소비', '동일가중÷시총가중', '신흥÷미국'), RISK)]
     spec += [('VIX(역)', 'px:vix', lambda s: s, 500, True), ('60일선 위 종목 비율', 'kr:ma60', lambda s: s, 500, False)]
     D = {f'{a}|{b}': ratio(S, a, b) for a, b in RISK if a in S and b in S}
     D.update({k: S[k] for k in ('px:vix', 'kr:ma60') if k in S})
+    return D, spec
+
+
+def risk_score(S, at=None):
+    D, spec = risk_parts(S)
     return build2.axis(D, spec, at)
 
 
@@ -134,8 +140,8 @@ def us_to_kr(S):
     return out
 
 
-def boards(S):
-    """바닥·과열 신호판: 날짜별 조건 표(미래 값을 쓰지 않음)와 신호 뒤 KOSPI 수익률"""
+def board_frames(S):
+    """바닥·과열 조건 표(날짜 × 조건, 미래 값을 쓰지 않음)와 그 계산에 쓴 값. boards 와 build_sim.py(지난 날의 신호 개수)가 같이 쓴다"""
     k = S['kr:kospi']
     k = k[(k.index >= '2010-06-01') & (k.index <= S['kr:adr20'].index[-1])]      # 폭 지표가 계산된 마지막 날까지 (당일 종목 일봉은 장 마감 뒤에 들어온다)
     idx = k.index
@@ -156,6 +162,13 @@ def boards(S):
     hot = pd.DataFrame({
         'ADR > 120': A['kr:adr20'] > 120, '볼밴 상단 돌파 비율 상위 5%': A['kr:bbup'] >= thr['kr:bbup'], 'RSI>70 비율 상위 5%': A['kr:rsi70'] >= thr['kr:rsi70'],
         '신고가 비율 상위 5%': A['kr:nh'] >= thr['kr:nh'], 'KOSPI > 볼밴 상단': pb > 1})
+    return {'k': k, 'idx': idx, 'A': A, 'pb': pb, 'vix': vix, 'vix3m': vix3m, 'thr': thr, 'fp5': fp5, 'c5': c5, 'fthr': fthr, 'bottom': bottom, 'hot': hot}
+
+
+def boards(S):
+    """바닥·과열 신호판: 날짜별 조건 표(미래 값을 쓰지 않음)와 신호 뒤 KOSPI 수익률"""
+    F = board_frames(S)
+    k, idx, A, pb, vix, vix3m, thr, fp5, c5, fthr, bottom, hot = (F[x] for x in ('k', 'idx', 'A', 'pb', 'vix', 'vix3m', 'thr', 'fp5', 'c5', 'fthr', 'bottom', 'hot'))
     start = '2011-06-01'
     H = {'1개월': 20, '3개월': 60, '6개월': 120, '12개월': 250}
     fwd = {h: (k.shift(-n) / k - 1) * 100 for h, n in H.items()}

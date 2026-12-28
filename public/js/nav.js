@@ -7,7 +7,7 @@ const NAV = (() => {
     ['오늘', [[M, 'today', 'index.html', '오늘']]],
     ['타이밍', [[M, 'timing', 'timing.html', '타이밍'], [M, 'trend', 'trend.html', '추세추종'], [M, 'alert', 'alert.html', '시장경보']]],
     ['수급', [[M, 'flow', 'flow.html', '수급'], [M, 'deriv', 'deriv.html', '파생·평단'], [M, 'short', 'short.html', '숏커버·펀딩숏']]],
-    ['배분', [[M, 'weight', 'weight.html', '비중'], [M, 'bond', 'bond.html', '채권·유동성'], [M, 'credit', 'credit.html', 'AI 크레딧'], [M, 'sector', 'sector.html', '섹터'], [M, 'ib', 'ib.html', 'IB 지표판']]],
+    ['배분', [[M, 'weight', 'weight.html', '비중'], [M, 'sim', 'sim.html', '시뮬레이션'], [M, 'bond', 'bond.html', '채권·유동성'], [M, 'credit', 'credit.html', 'AI 크레딧'], [M, 'sector', 'sector.html', '섹터'], [M, 'ib', 'ib.html', 'IB 지표판']]],
     ['중국', [[C, 'today', 'index.html', '중국 오늘'], [C, 'growth', 'growth.html', '성장'], [C, 'price', 'price.html', '물가·디플레'], [C, 'hog', 'hog.html', '돼지 사이클'], [C, 'credit', 'credit.html', '신용·정책'],
       [C, 'property', 'property.html', '부동산'], [C, 'external', 'external.html', '대외·원자재'], [C, 'market', 'market.html', '시장'], [C, 'pairs', 'pairs.html', '페어·상관'], [C, 'close', 'close.html', '중화권 마감']]],
     ['도구', [[M, 'pair', 'pair.html', '페어·상관'], [M, 'ref', 'ref.html', '참고 차트'], [M, 'glossary', 'glossary.html', '지표 사전']]],

@@ -39,7 +39,8 @@ class Alerts(unittest.TestCase):
         stamp = dict(calls)
         self.assertEqual(stamp['build.py'], report['built'])
         self.assertEqual(stamp['build_short.py'], report['built'])
-        self.assertEqual(report['jobs'], {'market': 0, 'build': 0, 'build_short': 0})
+        self.assertEqual(stamp['build_sim.py'], report['built'])
+        self.assertEqual(report['jobs'], {'market': 0, 'build': 0, 'build_short': 0, 'build_sim': 0})
 
 
 if __name__ == '__main__':

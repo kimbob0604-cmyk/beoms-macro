@@ -85,15 +85,19 @@ def axis(S, spec, at=None):
     return (r(np.mean(v), 0) if len(v) >= MIN_PARTS else None), {k: r(x, 0) for k, x in parts.items()}, asof_
 
 
+# 유동성·크레딧 축 구성. liq_score 와 build_sim.py(지난 날의 점수)가 같이 쓴다
+LIQ_SPEC = [
+    ('하이일드 스프레드 60일 변화(역)', 'fred:hy_oas', lambda s: -s.diff(60), 500, False),
+    ('CCC 스프레드 60일 변화(역)', 'fred:ccc_oas', lambda s: -s.diff(60), 500, False),
+    ('연준 순유동성 13주 변화', 'fred:netliq', lambda s: s.diff(13), 260, False),
+    ('금융여건 NFCI(역)', 'fred:nfci', lambda s: -s, 260, False),
+    ('달러 60일 변화(역)', 'px:dxy', lambda s: -s.pct_change(60), 500, False),
+    ('실질금리 60일 변화(역)', 'fred:real10y', lambda s: -s.diff(60), 500, False),
+]
+
+
 def liq_score(S, at=None):
-    return axis(S, [
-        ('하이일드 스프레드 60일 변화(역)', 'fred:hy_oas', lambda s: -s.diff(60), 500, False),
-        ('CCC 스프레드 60일 변화(역)', 'fred:ccc_oas', lambda s: -s.diff(60), 500, False),
-        ('연준 순유동성 13주 변화', 'fred:netliq', lambda s: s.diff(13), 260, False),
-        ('금융여건 NFCI(역)', 'fred:nfci', lambda s: -s, 260, False),
-        ('달러 60일 변화(역)', 'px:dxy', lambda s: -s.pct_change(60), 500, False),
-        ('실질금리 60일 변화(역)', 'fred:real10y', lambda s: -s.diff(60), 500, False),
-    ], at)
+    return axis(S, LIQ_SPEC, at)
 
 
 # ── 파생 계열 ──

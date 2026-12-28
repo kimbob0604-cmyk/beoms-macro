@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시뮬레이션 · Beom's Macro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/macro.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/nav.css">
+<link rel="stylesheet" href="css/sim.css">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three-0.180.0/build/three.module.min.js", "three/addons/": "./vendor/three-0.180.0/jsm/" } }</script>
+<!-- sim.js 가 이 주소로 3D 를 불러온다. 여기에 적어 두어야 배포할 때 내용 해시가 붙는다 -->
+<link rel="modulepreload" id="sim3d" href="js/sim3d.js">
+</head>
+<body>
+<main id="sim">
+  <div class="page-head"><h1>시뮬레이션 <span class="use weight">비중</span> <span class="use timing">타이밍</span></h1><p>지금과 비슷했던 날에서 출발하면 이 포트폴리오는 어디까지 갔나, 나쁠 때는 어느 자리가 잃었나</p></div>
+  <section class="card" id="bar">
+    <select id="asset" aria-label="자산"></select>
+    <div class="seg" id="hz" role="group" aria-label="기간"><button data-v="20">20일</button><button data-v="60">60일</button><button data-v="120">120일</button></div>
+    <div class="seg" id="np" role="group" aria-label="경로 수"><button data-v="4000">4천 경로</button><button data-v="16000">1만6천 경로</button></div>
+    <button class="btn" id="again">다시 뽑기</button>
+    <div class="seg" id="cams" role="group" aria-label="보는 자리"><button data-c="front">비스듬히</button><button data-c="top">위에서</button><button data-c="side">끝에서</button></div>
+  </section>
+  <div class="sim-grid">
+    <section class="card" id="left">
+      <div class="seg" id="ltab" role="group" aria-label="왼쪽 판"><button data-t="pf">포트폴리오</button><button data-t="cond">출발 조건</button></div>
+      <div id="pane-pf">
+        <p class="small muted">자산마다 비중을 넣는다. 음수는 매도다. 합이 100%가 아니어도 된다. 넣은 비중은 이 브라우저에만 남는다.</p>
+        <h3>미리 짠 묶음</h3>
+        <div class="chips" id="pfpre"></div>
+        <h3>비중</h3>
+        <table id="pfw"></table>
+        <h3>노출</h3>
+        <div class="box" id="pfsum"></div>
+      </div>
+      <div id="pane-cond" hidden>
+        <p class="small muted">아래 조건이 모두 맞았던 날을 찾아, 그런 날에서 출발한 뒤를 본다.</p>
+        <h3>자주 쓰는 조건</h3>
+        <div class="chips" id="presets"></div>
+        <h3>조건 (모두 맞아야 함)</h3>
+        <div id="conds"></div>
+        <button class="add" id="add">+ 조건 추가</button>
+        <h3>표본</h3>
+        <div class="box" id="sample"></div>
+        <h3 id="eph">사례</h3>
+        <div id="eps"></div>
+      </div>
+    </section>
+    <section id="view" aria-label="시뮬레이션 분포 3D 그림"><div id="labels" aria-hidden="true"></div><div class="ov" id="cap"></div><div class="ov" id="cost"></div><div id="empty">자료를 받는 중</div></section>
+    <section class="card" id="right">
+      <h2 id="t">시뮬레이션</h2>
+      <p class="small muted">산은 시뮬레이션 분포(높이는 경로 비율의 제곱근), 흰 선은 실제로 있었던 사례의 길, 주황 선은 평소의 5%, 중앙, 95%다. 산 위에 마우스를 올리거나 아래 막대를 밀면 그날의 숫자로 바뀐다.</p>
+      <label class="dayrow small muted" for="day"><span>보는 날</span><input type="range" id="day" min="1" max="60" value="60"></label>
+      <div id="read"></div>
+      <h3 id="th"></h3>
+      <table id="tb"></table>
+      <div class="verdict" id="verdict"></div>
+      <h3 id="rh" hidden></h3>
+      <table id="risk" hidden></table>
+      <div class="verdict" id="divline" hidden></div>
+      <h3>범위가 벌어지는 모양</h3>
+      <canvas class="c2" id="ca" width="800" height="300"></canvas>
+      <h3 id="bh"></h3>
+      <canvas class="c2" id="cb" width="800" height="300"></canvas>
+      <div class="legend" id="lg"></div>
+      <h3>시기를 나눠도 같은가 (실제 사례)</h3>
+      <table id="era"></table>
+      <h3 id="xh"></h3>
+      <table id="xa"></table>
+    </section>
+  </div>
+  <section class="card" id="notes"><h2>읽는 법과 한계</h2><div id="note"></div></section>
+</main>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/mu.js"></script>
+<script src="js/sim-engine.js"></script>
+<script src="js/sim.js"></script>
+</body>
+</html>
