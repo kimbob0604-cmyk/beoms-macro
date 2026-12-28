@@ -99,9 +99,12 @@ jobs:
         if: steps.fresh.outputs.skip != 'true' && !inputs.dry
         run: python3 sync.py push
       # 수집과 빌드 실패, 빠진 파일, 시각 불일치, 핵심 구성 부족이면 여기서 실패 → 업로드와 배포를 건너뛰어 앞 배포본이 남는다
+      # 코드 시험(tests/)이 깨진 채로는 배포하지 않는다. DB 올리기 뒤라 모은 값은 남고, 사이트는 앞 배포본이 유지된다
       - name: 배포 전 점검
         if: steps.fresh.outputs.skip != 'true'
-        run: python3 gate.py
+        run: |
+          python3 -m unittest discover -s tests
+          python3 gate.py
       - name: 데이터를 잠가 배포본 만들기
         if: steps.fresh.outputs.skip != 'true' && !inputs.dry
         run: python3 site_crypt.py _site
