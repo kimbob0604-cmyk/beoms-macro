@@ -723,6 +723,20 @@ def check(c):
     return {'since': lo, 'n': n, 'ok': ok, 'alt': alt, 'split': split, 'bad_n': len(bad), 'skip': skip, 'bad': bad[:20]}
 
 
+def keep_last(c):
+    """한국투자증권 접속이 안 될 때: 값이 빈 판정을 새로 만들지 않고 마지막으로 성공한 계산을 다시 쓴다(화면의 기준 시각도 그때 것)"""
+    row = c.execute("SELECT v FROM kv WHERE k='alert_calc_last'").fetchone()
+    if not row:
+        print('alert_calc: 한국투자증권 접속 실패 — 남겨 둔 앞 계산이 없음')
+        return 1
+    built = json.loads(row[0])['built']
+    (config.DATA / 'alert_calc.json').write_text(row[0], encoding='utf-8')
+    store.log(c, 'alert_calc', False, f'한국투자증권 접속 실패 — {built} 계산을 그대로 씀')
+    c.commit()
+    print(f'alert_calc: 한국투자증권 접속 실패 — {built} 계산을 그대로 씀')
+    return 0
+
+
 def main():
     now = datetime.now(KST).replace(tzinfo=None)
     c = store.connect()
@@ -740,11 +754,20 @@ def main():
     except Exception as e:
         msg = f'공시 받기 실패({type(e).__name__}) · '
         print(f'alert_calc: 공시 받기 실패 — {type(e).__name__}: {e}')
-    px, out = compute(c, now)
-    chk = c.execute("SELECT v FROM kv WHERE k='calc_check'").fetchone()
-    data = {'built': now.strftime('%Y-%m-%d %H:%M'), 'mode': px.mode, 'today': px.today, 'next': px.future()[0] if px.future()[0] > px.today else px.future()[1],
-            'items': out, 'caution': cautions(c, px, out), 'check': json.loads(chk[0]) if chk else None}
-    (config.DATA / 'alert_calc.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    import market_alert_tg as m
+    try:
+        px, out = compute(c, now)
+        chk = c.execute("SELECT v FROM kv WHERE k='calc_check'").fetchone()
+        data = {'built': now.strftime('%Y-%m-%d %H:%M'), 'mode': px.mode, 'today': px.today, 'next': px.future()[0] if px.future()[0] > px.today else px.future()[1],
+                'items': out, 'caution': cautions(c, px, out), 'check': json.loads(chk[0]) if chk else None}
+    except Exception:
+        if not m.kis_down():
+            raise
+    if m.kis_down():
+        return keep_last(c)
+    text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    (config.DATA / 'alert_calc.json').write_text(text, encoding='utf-8')
+    c.execute("INSERT OR REPLACE INTO kv VALUES ('alert_calc_last', ?)", (text,))
     n_dec = sum(1 for x in out if x.get('result') in ('release', 'designate'))
     store.log(c, 'alert_calc', True, f'{msg}종목 {len(out)} · {px.mode} · 판정 {n_dec}')
     c.commit()

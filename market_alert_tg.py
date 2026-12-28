@@ -52,6 +52,8 @@ def is_open(c, day):
             yn = hit[0].get('opnd_yn', yn)
     except Exception as e:
         print(f'market_alert_tg: 휴장일 조회 실패 {type(e).__name__} — 평일 기준')
+    if kis_down():
+        return yn == 'Y'        # 접속이 안 될 때의 평일 추정은 적어 두지 않는다(휴장일이 개장일로 남지 않게)
     c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)', (k, yn))
     return yn == 'Y'
 
@@ -71,6 +73,12 @@ def due(c, now):
 # ── 한국투자증권 현재가 ──
 KIS = 'https://openapi.koreainvestment.com:9443'
 _kis = {}
+FAIL_STOP = 2        # 접속이 연달아 이만큼 안 되면 이 실행에서는 더 부르지 않는다(부를 때마다 20초씩 기다려 30분 제한을 넘긴 적이 있다)
+_fail = {'n': 0}
+
+
+def kis_down():
+    return _fail['n'] >= FAIL_STOP
 
 
 def kis_head(fresh=False):
@@ -97,20 +105,33 @@ def kis_head(fresh=False):
 
 
 def kis_get(path, tr, params):
-    """토큰이 만료라고 하면 한 번 새로 받아 다시. 초당 제한이면 쉬었다 다시"""
+    """토큰이 만료라고 하면 한 번 새로 받아 다시. 초당 제한이면 쉬었다 다시. 접속이 안 되면(kis_down) 바로 None"""
     for i in range(4):
-        s, h = kis_head()
+        if kis_down():
+            return None
         try:
-            j = s.get(f'{KIS}/uapi/domestic-stock/v1/quotations/{path}', headers={**h, 'tr_id': tr}, params=params, timeout=20).json()
-        except Exception:
-            j = {}
-        time.sleep(0.08)
-        if j.get('rt_cd') == '0':
-            return j
-        if '만료' in (j.get('msg1') or '') or 'token' in (j.get('msg1') or '').lower():
-            kis_head(fresh=True)
-        else:
-            time.sleep(0.6)
+            s, h = kis_head()
+            try:
+                r = s.get(f'{KIS}/uapi/domestic-stock/v1/quotations/{path}', headers={**h, 'tr_id': tr}, params=params, timeout=20)
+                _fail['n'] = 0
+                j = r.json()
+            except (requests.ConnectionError, requests.Timeout):
+                raise
+            except Exception:
+                j = {}
+            time.sleep(0.08)
+            if j.get('rt_cd') == '0':
+                return j
+            if '만료' in (j.get('msg1') or '') or 'token' in (j.get('msg1') or '').lower():
+                kis_head(fresh=True)
+            else:
+                time.sleep(0.6)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            _fail['n'] += 1
+            if kis_down():
+                print(f'market_alert_tg: 한국투자증권 접속이 {FAIL_STOP}번 연달아 안 됨({type(e).__name__}) — 이번 실행에서는 더 부르지 않음')
+            else:
+                time.sleep(0.6)
     return None
 
 
