@@ -186,3 +186,16 @@ gh workflow run daily.yml -f chartbook=true # 클라우드에서 미리보기
 - DB 사본 세대 보관: `sync.py` 가 올릴 때마다 새 이름(`macro-<시각>.db.xz.enc`)으로 올리고, 다 올라간 뒤에 오래된 것을 지운다(최근 3개 + 최근 7일의 하루 마지막 것). 받을 때 새 사본이 깨졌으면 앞 세대로 내려간다. 옛 코드의 `sync.py pull` 은 새 이름을 모르므로 맥에서는 저장소를 먼저 받아야 한다.
 - 대만 거래소: 그날 저녁에 받은 값은 다음 날 한 번 더 받는다(거래소가 뒤에 고친다).
 - `mac_kofia.sh`: `requests` 가 깔린 파이썬을 골라 쓴다(Homebrew 기본 python3 이 바뀌면 수집이 멈추던 것).
+
+## 원장 (2026-12-30) — 계획 `~/Beom's Dashboard/docs/macro-hf-plan.md` 의 P1
+
+`series` 는 최신 값으로 덮어쓰고 화면 판정은 빌드마다 다시 계산한다. 그대로 두면 "그날 아침에 무엇을 보고 있었나"가 남지 않는다. 세 장부를 `macro.db` 에 쌓는다. 셋 다 바뀔 때만 한 줄이 늘어난다. 시험은 `tests/test_ledger.py`.
+
+- 관측 원장 `obs`(key, date, day, value, seen): `store.put` 이 새 날짜와 고쳐진 값을 남긴다. 같은 날 여러 번 바뀌면 그날 마지막 값 하나. 원장 전부터 있던 값이 처음 고쳐질 때는 고쳐지기 전 값도 같이 남긴다(day 가 빈 줄). 매일 자료는 최근 10일, 주간·월간 자료는 최근 400일 안의 날짜만 본다. 수정주가처럼 전 구간이 통째로 바뀌는 것은 남기지 않는다.
+- 판정 원장 `verdict`(at, metric, value, text, ver): `ledger.py` 가 빌드 뒤에 `today.json`·`timing.json` 에서 국면 칸, 두 축 점수와 구성 점수, 신호판 개수와 조건별 켜짐·꺼짐·자료 없음, 투기 온도를 읽어 앞 기록과 다를 때만 적는다. `ver` 는 그때의 커밋.
+- 발송 원장 `sent`(at, kind, dest, body, basis, ver): 정기 보고·수시 신호(`alert.py`), 시장경보(`market_alert_tg.py`), 차트북(`chartbook.py`)이 보낸 글과 그때의 지수 수준. 20일, 60일 뒤 채점의 근거로 쓴다(채점은 아직 없다).
+- 꺼내기: `python3 ledger.py state '2026-12-30 08:00'`(그때 화면 판정), `python3 ledger.py asof px:hyg '2026-12-30 08:00'`(그때 알던 값). 화면은 도구 > 원장(`ledger.html` ← `public/data/ledger.json`, 최근 45일).
+- 과거분은 없다. 원장은 켠 날(kv `ledger_start`)부터만 쌓인다.
+- `run_daily.py` 가 `build_sim.py` 뒤에 부른다. `gate.BUILDS` 에 없어서 실패해도 배포는 된다.
+- 판단 로그(`journal.py`): `--conf`(확신도 %)와 `--void`(무효화 조건, 조건과 같은 문법)를 더했다. `auto` 가 무효화 조건에 닿았는지 알려 주고, `stats` 가 확신도 구간별 실제 적중률을 낸다.
+- 하지 않은 것: 원자료 응답 보관, 해마다 Parquet 한 벌. DB 사본이 실행마다 오가는 구조라 부피가 커지는 것은 넣지 않았다.

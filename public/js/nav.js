@@ -10,7 +10,7 @@ const NAV = (() => {
     ['배분', [[M, 'weight', 'weight.html', '비중'], [M, 'sim', 'sim.html', '시뮬레이션'], [M, 'bond', 'bond.html', '채권·유동성'], [M, 'credit', 'credit.html', 'AI 크레딧'], [M, 'sector', 'sector.html', '섹터'], [M, 'ib', 'ib.html', 'IB 지표판']]],
     ['중국', [[C, 'today', 'index.html', '중국 오늘'], [C, 'growth', 'growth.html', '성장'], [C, 'price', 'price.html', '물가·디플레'], [C, 'hog', 'hog.html', '돼지 사이클'], [C, 'credit', 'credit.html', '신용·정책'],
       [C, 'property', 'property.html', '부동산'], [C, 'external', 'external.html', '대외·원자재'], [C, 'market', 'market.html', '시장'], [C, 'pairs', 'pairs.html', '페어·상관'], [C, 'close', 'close.html', '중화권 마감']]],
-    ['도구', [[M, 'pair', 'pair.html', '페어·상관'], [M, 'ref', 'ref.html', '참고 차트'], [M, 'glossary', 'glossary.html', '지표 사전']]],
+    ['도구', [[M, 'pair', 'pair.html', '페어·상관'], [M, 'ref', 'ref.html', '참고 차트'], [M, 'glossary', 'glossary.html', '지표 사전'], [M, 'ledger', 'ledger.html', '원장']]],
   ];
   const PORT = { macro: 8770, china: 8780 };          // 이 컴퓨터에서 볼 때 (각 serve.py 기본 포트)
   // 다른 저장소 화면의 앞주소. 배포본은 같은 도메인의 옆 폴더, 로컬은 다른 포트

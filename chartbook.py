@@ -779,6 +779,9 @@ def run(full, tag='', record=None, dry=False):
         print('chartbook: 보내기 실패', r.status_code, r.text[:200])
         return 1
     print(f'chartbook: 글 1건 + 차트 {n}/{len(chosen)}장 보냄')
+    import ledger
+    import store
+    ledger.sent(store.connect(), 'chartbook', 'me', text + '\n\n' + '\n\n'.join('\n'.join(caption(r_, r_['no'])) for r_ in chosen))
     if record:
         record(res)
     return 0

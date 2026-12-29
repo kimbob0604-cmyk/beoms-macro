@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import config
+import ledger
 import store
 
 KST = ZoneInfo('Asia/Seoul')
@@ -327,6 +328,7 @@ def run(c, slot, now, preview=False, dry=False):
         c.execute('INSERT OR REPLACE INTO alerted VALUES (?,?)', (slot, now.strftime('%Y-%m-%d %H:%M')))
     store.log(c, 'alert_tg', True, f'{slot} 보냄')
     c.commit()
+    ledger.sent(c, f'mkalert{h:02d}', 'stock', text)
     print(f'market_alert_tg: {slot} 보냄')
     return True
 

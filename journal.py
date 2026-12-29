@@ -11,11 +11,12 @@
 모드: any(기간 중 한 번이라도, 기본) / all(기간 내내) / last(마감일 값)
 
   python3 journal.py add --due 2026-12-04 --kind 이벤트 --text "..." [--action "..."] [--cond "idx:KOSPI >= 5392" --mode any] [--made 2026-11-28] [--src "위클리 11월 4주차"]
+                         [--conf 70] [--void "px:vix > 30"]     # 확신도(%)와 무효화 조건(같은 문법). 무효화 조건에 닿으면 auto 가 알려 준다
   python3 journal.py list [--open]
   python3 journal.py auto                       # 조건 있는 미채점 항목 자동 확인(초안만 기록)
   python3 journal.py grade J0003 적중 "11/24 5,006 으로 회복, 외국인은 순매도"
   python3 journal.py grade J0004 이월 --due 2026-12-04
-  python3 journal.py stats
+  python3 journal.py stats                      # 적중률 + 확신도별 적중률(확신도를 적은 것만. 70% 라고 한 판단이 실제로 70% 맞는지)
   python3 journal.py md --from 2026-11-23 --to 2026-11-29   # 위클리 부록 B 채점표
 """
 import argparse
@@ -126,8 +127,13 @@ def cmd_add(a, j):
         sys.exit(f'--kind 는 {KINDS} 중 하나')
     if a.cond:
         parse(a.cond)
+    if a.void:
+        parse(a.void)
+    if a.conf is not None and not 1 <= a.conf <= 99:
+        sys.exit('--conf 는 1~99 (%)')
     e = {'id': next_id(j), 'made': a.made or today(), 'due': a.due, 'kind': a.kind, 'text': a.text,
          'action': a.action or '', 'cond': a.cond or '', 'mode': a.mode, 'src': a.src or '',
+         'conf': a.conf, 'void': a.void or '',
          'verdict': None, 'result': '', 'graded': None, 'auto': None, 'history': []}
     j['entries'].append(e)
     save(j)
@@ -141,13 +147,21 @@ def cmd_list(a, j):
         v = e['verdict'] or '미채점'
         auto = f" · 자동: {e['auto']['state']}" if e.get('auto') else ''
         print(f"{e['id']} {e['made']}→{e['due']} [{e['kind']}] {v}{auto}\n    {e['text']}" +
-              (f"\n    행동: {e['action']}" if e['action'] else '') + (f"\n    조건: {e['cond']} ({e['mode']})" if e['cond'] else ''))
+              (f"\n    행동: {e['action']}" if e['action'] else '') + (f"\n    조건: {e['cond']} ({e['mode']})" if e['cond'] else '') +
+              (f"\n    확신도: {e['conf']}%" if e.get('conf') else '') + (f"\n    무효화: {e['void']}" + (f" → {e['void_hit']['at']} 에 닿음" if e.get('void_hit') else '') if e.get('void') else ''))
 
 
 def cmd_auto(a, j):
     n = 0
     for e in j['entries']:
-        if e['verdict'] not in (None, '이월') or not e.get('cond'):
+        if e['verdict'] not in (None, '이월'):
+            continue
+        if e.get('void'):                                   # 무효화 조건: 기간 중 한 번이라도 닿았는가
+            v = check({**e, 'cond': e['void'], 'mode': 'any'})
+            e['void_hit'] = {'at': v['at'], 'value': v['value'], 'vs': v['vs']} if v and v.get('met') else None
+            if e['void_hit']:
+                print(f"{e['id']} 무효화 조건 도달 — {v['at']} {v['value']} vs {v['vs']} ({e['void']})  | {e['text'][:50]}")
+        if not e.get('cond'):
             continue
         e['auto'] = check(e)
         n += 1
@@ -181,6 +195,17 @@ def rate(es):
     return c, (round((c['적중'] + 0.5 * c['부분']) / den * 100) if den else None), den
 
 
+def calibration(done, edges=(1, 50, 60, 70, 80, 90, 100)):
+    """확신도 구간별 실제 적중률 [(아래, 위, 건수, 적중률)]. 확신도를 적었고 적중·부분·오답으로 판정된 것만"""
+    out = []
+    for lo, hi in zip(edges, edges[1:]):
+        es = [e for e in done if e.get('conf') and lo <= e['conf'] < hi and e['verdict'] in ('적중', '부분', '오답')]
+        if es:
+            _, r, den = rate(es)
+            out.append((lo, hi - 1, den, r))
+    return out
+
+
 def cmd_stats(a, j):
     done = [e for e in j['entries'] if e['verdict'] in ('적중', '부분', '오답', '미발생')]
     c, r, den = rate(done)
@@ -194,6 +219,8 @@ def cmd_stats(a, j):
     for m in months:
         c, r, den = rate([e for e in done if (e['graded'] or '')[:7] == m])
         print(f'  {m}: {den}건 적중률 {r if r is not None else "-"}%')
+    for lo, hi, n, got in calibration(done):
+        print(f'  확신도 {lo}~{hi}%: {n}건 · 실제 적중률 {got}%')
     print(f"미채점 {sum(e['verdict'] in (None, '이월') for e in j['entries'])}건")
 
 
@@ -220,6 +247,7 @@ def main():
     p.add_argument('--made'), p.add_argument('--due', required=True), p.add_argument('--kind', required=True)
     p.add_argument('--text', required=True), p.add_argument('--action'), p.add_argument('--cond')
     p.add_argument('--mode', default='any', choices=['any', 'all', 'last']), p.add_argument('--src')
+    p.add_argument('--conf', type=int), p.add_argument('--void')
     p = sp.add_parser('list')
     p.add_argument('--open', action='store_true')
     sp.add_parser('auto')

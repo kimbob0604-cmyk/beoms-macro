@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원장 · Beom's Macro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/macro.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/nav.css">
+<link rel="stylesheet" href="css/ledger.css">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<main>
+  <div class="page-head"><h1>원장</h1><p>그때 화면이 무엇이라고 했는지, 무엇을 보냈는지, 어떤 값이 뒤에 고쳐졌는지. 화면의 숫자는 매번 다시 계산해 덮어쓰므로 여기에만 남는다.</p></div>
+  <section class="card" id="when-card">
+    <h2>그때 화면 판정</h2>
+    <p class="sub" id="when-sub"></p>
+    <div class="frow">
+      <input type="datetime-local" id="when" aria-label="시각">
+      <span class="seg" id="quick"></span>
+    </div>
+    <div id="state" data-sk="card"></div>
+  </section>
+  <section class="card">
+    <h2>판정이 바뀐 기록</h2>
+    <p class="sub">앞 기록과 달라졌을 때만 한 줄이 쌓인다. 줄을 누르면 위 칸이 그 시각으로 바뀐다.</p>
+    <div class="frow"><span class="seg" id="filter"></span></div>
+    <div class="scroll-x" id="changes" data-sk="table"></div>
+  </section>
+  <section class="card">
+    <h2>보낸 알림</h2>
+    <p class="sub">텔레그램으로 나간 글과 그때의 지수 수준. 줄을 누르면 본문이 펴진다.</p>
+    <div id="sent" data-sk="table"></div>
+  </section>
+  <section class="card">
+    <h2>고쳐진 값</h2>
+    <p class="sub">같은 날짜의 값을 다른 날 다시 받았더니 달라진 것. 개정이 잦은 계열은 첫 발표치를 그대로 믿기 어렵다.</p>
+    <div class="scroll-x" id="rev" data-sk="table"></div>
+  </section>
+  <p class="foot" id="foot"></p>
+</main>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/mu.js"></script>
+<script src="js/ledger.js"></script>
+</body>
+</html>

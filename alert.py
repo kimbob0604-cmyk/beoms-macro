@@ -22,6 +22,7 @@ import requests
 from zoneinfo import ZoneInfo
 
 import config
+import ledger
 import store
 
 SITE = 'https://kimbob0604-cmyk.github.io/beoms-macro/'
@@ -525,9 +526,13 @@ def main():
             print('alert: 보내기 실패', kind, r.status_code, r.text[:200])
             continue
         sent += 1
+        ledger.sent(c, kind, 'me', text)             # 보낸 글을 원장에 남긴다(나중에 그 뒤 결과를 채점한다)
         group = config.key('MACRO_TG_GROUP')       # 그룹방(2026-11-24 사용자): 정기 보고만, 사이트 링크·점검 줄 없이
         if kind == 'report' and group and (not preview or '--group' in sys.argv):
-            rg = send(report_text(T, {'jobs': {}}, shots, now, tag, link=False), shots, chat=group)
+            gtext = report_text(T, {'jobs': {}}, shots, now, tag, link=False)
+            rg = send(gtext, shots, chat=group)
+            if rg.status_code == 200:
+                ledger.sent(c, kind, 'group', gtext)
             if rg.status_code != 200:
                 store.log(c, 'alert', False, f'group {rg.status_code} {rg.text[:120]}')
                 print('alert: 그룹방 보내기 실패', rg.status_code, rg.text[:200])
