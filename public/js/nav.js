@@ -4,7 +4,7 @@
 const NAV = (() => {
   const M = 'macro', C = 'china';
   const GROUPS = [
-    ['오늘', [[M, 'today', 'index.html', '오늘']]],
+    ['오늘', [[M, 'today', 'index.html', '오늘'], [M, 'regime', 'regime.html', '국면']]],
     ['타이밍', [[M, 'timing', 'timing.html', '타이밍'], [M, 'trend', 'trend.html', '추세추종'], [M, 'alert', 'alert.html', '시장경보']]],
     ['수급', [[M, 'flow', 'flow.html', '수급'], [M, 'deriv', 'deriv.html', '파생·평단'], [M, 'short', 'short.html', '숏커버·펀딩숏']]],
     ['배분', [[M, 'weight', 'weight.html', '비중'], [M, 'sim', 'sim.html', '시뮬레이션'], [M, 'bond', 'bond.html', '채권·유동성'], [M, 'credit', 'credit.html', 'AI 크레딧'], [M, 'sector', 'sector.html', '섹터'], [M, 'ib', 'ib.html', 'IB 지표판']]],

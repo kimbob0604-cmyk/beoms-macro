@@ -76,6 +76,12 @@ def verdicts(today=None, timing=None):
             out[f'regime.{axis}'] = (float(R[axis]), None)
         for name, v in (R.get(f'{axis}_parts') or {}).items():
             out[f'regime.{axis}.{name}'] = (None if v is None else float(v), None)
+    Q = R.get('macro') or {}                                   # 성장 × 물가 평면
+    if Q.get('cell'):
+        out['macro.cell'] = (None, Q['cell'])
+    for axis in ('growth', 'infl'):
+        if Q.get(axis) is not None:
+            out[f'macro.{axis}'] = (float(Q[axis]), None)
     for side in ('bottom', 'hot'):
         B = (M.get('boards') or {}).get(side) or {}
         if 'count' in B:

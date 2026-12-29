@@ -8,7 +8,7 @@ MU.page(async () => {
   const $ = id => document.getElementById(id);
   const ser = (o, name, x = {}) => ({ name, d: o.d, v: o.v, ...x });
   const HZ = ['1개월', '3개월', '6개월', '12개월'];
-  const beat = e => HZ.filter(h => e[h].mean != null && e[h].mean > e[h].base).length;
+  const beat = e => HZ.filter(h => e[h].sig && e[h].mean > e[h].base).length;
   const none = (id, title, why) => { $(id).innerHTML = `<h2>${title}</h2><p class="muted">${why}</p>`; };
   const gapc = v => v == null ? '<span class="muted">–</span>' : `<span class="${MU.sgn(v)}">${pm(v)}</span>`;
   const won = v => v == null ? '–' : num(v, 0);

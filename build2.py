@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 import config
+import evstat
 
 H = {'1개월': 20, '3개월': 60, '6개월': 120, '12개월': 250}
 
@@ -44,60 +45,137 @@ def chg(S, k, n, pct=True):
     return r((s.iloc[-1] / s.iloc[-1 - n] - 1) * 100 if pct else s.iloc[-1] - s.iloc[-1 - n], 2)
 
 
-def events(idx, mask, start, gap=20):
-    out, prev, pos = [], -99, {d: i for i, d in enumerate(idx)}
-    for d in mask[(mask == True) & (mask.index >= start)].index:
-        if pos[d] - prev >= gap:
-            out.append(d)
-            prev = pos[d]
-    return out
+def events(idx, mask, start, gap=evstat.GAP):
+    """신호가 새로 켜진 날의 목록 (규칙은 evstat.py)"""
+    return evstat.events(idx, mask, start, gap)
 
 
 def evidence(px, mask, start):
-    """신호(mask) 뒤 px 의 수익률 vs 아무 날"""
-    px = px.dropna()
-    mask = mask.reindex(px.index)
-    ev = events(px.index, mask, start)
-    row = {'n': len(ev), 'dates': ev[-4:], 'since': start}
-    for h, n in H.items():
-        f = (px.shift(-n) / px - 1) * 100
-        v, b = f.reindex(ev).dropna(), f[f.index >= start].dropna()
-        row[h] = {'n': len(v), 'mean': r(v.mean(), 1) if len(v) else None, 'win': r((v > 0).mean() * 100, 0) if len(v) else None, 'base': r(b.mean(), 1), 'base_win': r((b > 0).mean() * 100, 0)}
-    return row
+    """신호(mask) 뒤 px 의 수익률 vs 아무 날 (규칙은 evstat.py: 새로 켜진 날, 다음 거래일 진입, 겹치지 않는 창, 90% 구간)"""
+    return evstat.evidence(px, mask, start, H)
 
 
 # ── 유동성·크레딧 축 (국면) ──
-MIN_PARTS = 4       # 국면의 한 축은 6개 구성 중 이만큼 값이 있어야 점수를 낸다. 모자라면 점수 None → 화면에 '자료 부족'
+MIN_PARTS = 4       # 국면의 한 축은 구성 중 이만큼 값이 있어야 점수를 낸다(구성이 5개 이하인 축은 하나 모자란 것까지). 모자라면 점수 None → 화면에 '자료 부족'
+BAND = (45, 55)     # 국면 경계의 완충. 점수가 이 사이에 있는 동안은 앞의 칸을 그대로 둔다
 
 
-def axis(S, spec, at=None):
-    """spec: [(이름, 계열 key, 변환, 백분위 창)]. 돌려주는 값: (점수 또는 None, {이름: 백분위}, {이름: 기준일}). at 이 있으면 그날까지만 본다"""
+def need(spec):
+    return min(MIN_PARTS, max(2, len(spec) - 1))
+
+
+def bundles(parts, spec):
+    """구성별 백분위 → 묶음별 평균. 서로 상관이 높은 구성은 한 묶음으로 넣어 한 번만 센다"""
+    g = {}
+    for name, *_, bundle in spec:
+        if parts.get(name) is not None:
+            g.setdefault(bundle, []).append(parts[name])
+    return {b: float(np.mean(v)) for b, v in g.items()}
+
+
+def axis(S, spec, at=None, raw=None):
+    """spec: [(이름, 계열 key, 변환, 백분위 창, 뒤집기, 묶음)]. 점수 = 묶음 평균들의 평균.
+    돌려주는 값: (점수 또는 None, {이름: 백분위}, {이름: 기준일}). at 이 있으면 그날까지만 본다.
+    S 는 '알 수 있게 된 날' 기준(evstat.known_all)이고, raw 를 주면 기준일은 원래 관측일로 적는다"""
     parts, asof_ = {}, {}
-    for name, key, fn, window, invert in spec:
+    for name, key, fn, window, invert, _ in spec:
         x = None
         if key in S:
             x = fn(S[key]) if at is None else fn(S[key])[lambda v: v.index <= at]
             x = x.dropna()
         p = None if x is None else pct_rank(x, window)
         parts[name] = None if p is None else 100 - p if invert else p
-        asof_[name] = x.index[-1] if p is not None else None          # 점수에 쓴 값이 있을 때만
+        when = None
+        if p is not None:                                             # 점수에 쓴 값이 있을 때만
+            src = fn(raw[key]).dropna() if raw is not None and at is None and key in raw else x
+            when = src.index[-1]
+        asof_[name] = when
     v = [x for x in parts.values() if x is not None]
-    return (r(np.mean(v), 0) if len(v) >= MIN_PARTS else None), {k: r(x, 0) for k, x in parts.items()}, asof_
+    B = bundles(parts, spec)
+    ok = len(v) >= need(spec) and len(B) >= 2
+    return (r(np.mean(list(B.values())), 0) if ok else None), {k: r(x, 0) for k, x in parts.items()}, asof_
 
 
-# 유동성·크레딧 축 구성. liq_score 와 build_sim.py(지난 날의 점수)가 같이 쓴다
+def axis_path(D, spec, cal):
+    """axis 를 달력 전체에 한꺼번에: 날마다 (점수, 값이 있는 구성 수, 묶음 사이 흩어짐)"""
+    cols, tags = [], []
+    for _, key, fn, window, invert, bundle in spec:
+        tags.append(bundle)
+        if key not in D:
+            cols.append(pd.Series(np.nan, index=cal))
+            continue
+        x = fn(D[key]).dropna()
+        p = x.rolling(window, min_periods=60).rank(method='max', pct=True) * 100
+        p = p.reindex(p.index.union(cal)).ffill().reindex(cal)
+        cols.append(100 - p if invert else p)
+    X = pd.concat(cols, axis=1)
+    X.columns = range(len(cols))
+    cnt = X.notna().sum(axis=1)
+    G = pd.concat({b: X[[i for i, t in enumerate(tags) if t == b]].mean(axis=1) for b in dict.fromkeys(tags)}, axis=1)
+    ok = (cnt >= need(spec)) & (G.notna().sum(axis=1) >= 2)
+    return G.mean(axis=1).where(ok).round(0), cnt, G.std(axis=1, ddof=0).where(ok)
+
+
+def sides(path, band=BAND):
+    """점수 경로 → 날마다 높은 쪽(1)인지 낮은 쪽(0)인지. 완충을 넘어야 바뀐다. 점수가 없는 날은 앞의 쪽을 이어 간다"""
+    lo, hi = band
+    out, cur = [], None
+    for v in path.to_numpy():
+        if v == v:
+            if cur is None:
+                cur = 1 if v >= 50 else 0
+            elif v >= hi:
+                cur = 1
+            elif v <= lo:
+                cur = 0
+        out.append(np.nan if cur is None else cur)
+    return pd.Series(out, index=path.index)
+
+
+def spread(parts, spec):
+    """묶음 사이 흩어짐(표준편차). 크면 구성이 서로 다른 말을 하고 있다"""
+    B = list(bundles(parts, spec).values())
+    return r(np.std(B), 0) if len(B) >= 2 else None
+
+
+# 유동성·크레딧 축 구성. 묶음: 신용 / 유동성 / 달러와 실질금리. build.regime 과 build_sim.py(지난 날의 점수)가 같이 쓴다
 LIQ_SPEC = [
-    ('하이일드 스프레드 60일 변화(역)', 'fred:hy_oas', lambda s: -s.diff(60), 500, False),
-    ('CCC 스프레드 60일 변화(역)', 'fred:ccc_oas', lambda s: -s.diff(60), 500, False),
-    ('연준 순유동성 13주 변화', 'fred:netliq', lambda s: s.diff(13), 260, False),
-    ('금융여건 NFCI(역)', 'fred:nfci', lambda s: -s, 260, False),
-    ('달러 60일 변화(역)', 'px:dxy', lambda s: -s.pct_change(60), 500, False),
-    ('실질금리 60일 변화(역)', 'fred:real10y', lambda s: -s.diff(60), 500, False),
+    ('하이일드 스프레드 60일 변화(역)', 'fred:hy_oas', lambda s: -s.diff(60), 500, False, '신용'),
+    ('CCC 스프레드 60일 변화(역)', 'fred:ccc_oas', lambda s: -s.diff(60), 500, False, '신용'),
+    ('Baa 스프레드 60일 변화(역)', 'fred:baa10y', lambda s: -s.diff(60), 500, False, '신용'),
+    ('연준 순유동성 13주 변화', 'fred:netliq', lambda s: s.diff(13), 260, False, '유동성'),
+    ('금융여건 NFCI(역)', 'fred:nfci', lambda s: -s, 260, False, '유동성'),
+    ('달러 60일 변화(역)', 'px:dxy', lambda s: -s.pct_change(60), 500, False, '달러와 실질금리'),
+    ('실질금리 60일 변화(역)', 'fred:real10y', lambda s: -s.diff(60), 500, False, '달러와 실질금리'),
 ]
+_pos = lambda s: s.where(s > 0)       # 유가는 2020-04 에 음수가 있었다
+# 시장이 가격에 넣은 성장과 물가. 지표 발표가 아니라 값이 매일 나오는 가격으로 본다
+GROWTH_SPEC = [
+    ('구리÷금 60일 변화', 'px:copper|px:gold', lambda s: s.pct_change(60), 500, False, '원자재'),
+    ('산업재÷유틸리티 60일 변화', 'px:xli|px:xlu', lambda s: s.pct_change(60), 500, False, '업종'),
+    ('소형주÷대형주 60일 변화', 'px:rut|px:spx', lambda s: s.pct_change(60), 500, False, '소형주'),
+    ('신규 실업수당 청구 13주 변화(역)', 'fred:claims', lambda s: -s.rolling(4).mean().pct_change(13), 260, False, '고용'),
+]
+INFL_SPEC = [
+    ('기대인플레 10년 60일 변화', 'fred:bei10y', lambda s: s.diff(60), 500, False, '기대인플레'),
+    ('원자재 지수 60일 수익률', 'px:dbc', lambda s: s.pct_change(60), 500, False, '원자재'),
+    ('유가 60일 수익률', 'px:wti', lambda s: _pos(s).pct_change(60), 500, False, '원자재'),
+]
+MACRO_PAIRS = [('px:copper', 'px:gold'), ('px:xli', 'px:xlu'), ('px:rut', 'px:spx')]
 
 
-def liq_score(S, at=None):
-    return axis(S, LIQ_SPEC, at)
+def liq_score(S, at=None, raw=None):
+    return axis(S, LIQ_SPEC, at, raw)
+
+
+def macro_parts(S):
+    """성장·물가 축의 재료(비율 계열 포함)"""
+    D = dict(S)
+    for a, b in MACRO_PAIRS:
+        if a in S and b in S:
+            x = pd.concat([S[a], S[b]], axis=1).dropna()
+            D[f'{a}|{b}'] = x.iloc[:, 0] / x.iloc[:, 1]
+    return D
 
 
 # ── 파생 계열 ──

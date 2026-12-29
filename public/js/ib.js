@@ -9,7 +9,7 @@ MU.page(async () => {
   const R = D.rai, G = D.gb, P = D.pe;
   const ser = (o, name, x = {}) => ({ name, d: o.d, v: o.v, ...x });
   const HZ = ['1개월', '3개월', '6개월', '12개월'];
-  const beat = e => HZ.filter(h => e[h].mean != null && e[h].mean > e[h].base).length;
+  const beat = e => HZ.filter(h => e[h].sig && e[h].mean > e[h].base).length;
   const raiWord = R.last <= R.lo ? '극단적 위험 회피' : R.last <= -1 ? '위험 회피' : R.last >= R.hi ? '극단적 위험선호' : R.last >= 1 ? '위험선호' : '중립';
   const peWord = P.last <= 20 ? '패닉' : P.last >= 80 ? '유포리아' : P.last <= 35 ? '패닉 쪽' : P.last >= 65 ? '유포리아 쪽' : '중간';
 
@@ -64,7 +64,7 @@ MU.page(async () => {
     <div class="ch narrow"></div>
     <h3 class="sec-title" style="margin-top:16px">과거 근거 — 신호 뒤 전세계 주식(ACWI)</h3>
     ${MU.evidence([['둘 다 아래 88% 이상 (BofA 규칙)', G.ev88], ['둘 다 아래 70% 이상', G.ev70]], '전세계 주식 ETF(ACWI)')}
-    <div class="read">지금 읽으면 — 88% 신호 뒤에는 네 기간 중 <b>${beat(G.ev88)}개</b>에서만 아무 날보다 좋았다 → ${beat(G.ev88) >= 3 ? '과거에는 잘 맞았다' : `<b>1~6개월은 아무 날과 비슷했고 12개월 뒤에야 차이가 났다</b>(${pm(G.ev88['12개월'].mean)} vs ${pm(G.ev88['12개월'].base)}). 단기 반등 신호가 아니라 '1년을 보고 나눠 사기 시작하는 자리'로 읽는다`}.</div>
+    <div class="read">지금 읽으면 — 88% 신호 뒤에는 네 기간 중 <b>${beat(G.ev88)}개</b>에서만 아무 날보다 좋았다 → ${beat(G.ev88) >= 3 ? '과거에는 잘 맞았다' : (y => y.sig && y.mean > y.base ? `<b>1~6개월은 아무 날과 비슷했고 12개월 뒤에야 차이가 났다</b>(${pm(y.mean)} vs ${pm(y.base)}, n=${y.n}). 단기 반등 신호가 아니라 '1년을 보고 나눠 사기 시작하는 자리'로 읽는다` : `<b>아무 날과 가르기 어렵다</b>. 새로 켜진 것이 ${G.ev88.n}번뿐이고 12개월 뒤는 ${y.thin ? `겹치지 않는 사건이 ${y.n}번이라 숫자를 내지 않는다` : `${pm(y.mean)}(구간 ${pm(y.lo, 1, '')}~${pm(y.hi, 1, '')})로 기준 ${pm(y.base)}과 구간이 겹친다`}`)(G.ev88['12개월'])}.</div>
     <p class="note">BofA 는 현지통화 MSCI 지수를 쓴다. 여기는 미국 상장 국가 ETF(달러 기준)라 달러가 강할 때 신호가 더 일찍 켜진다. 쓰임(섹터): 칩에서 200일선 위에 남은 나라가 지금 자금이 머무는 곳이다.</p>`;
   MChart.line($('gb').querySelector('.ch'), { series: [ser(G.series, '둘 다 아래인 나라 (%)'), ser(G.acwi, '전세계 주식 ETF', { axis: 'r', color: 'var(--c5)', width: 1.2 })], hlines: [{ y: 88, label: '88 매수 신호' }], dec: 0, decR: 0, height: 240 });
 

@@ -17,9 +17,9 @@ class MinParts(unittest.TestCase):
         last = S['px:spx'].index[-1]
         for axis in ('risk', 'liq'):
             self.assertIsNotNone(R[axis])
-            self.assertEqual(len(R[f'{axis}_parts']), 6)
+            self.assertEqual(len(R[f'{axis}_parts']), {'risk': 6, 'liq': 7}[axis])       # 유동성 축에는 Baa 스프레드가 더 있다(시험 자료에는 없어서 값은 None)
             self.assertEqual(set(R[f'{axis}_parts']), set(R[f'{axis}_asof']))
-            self.assertEqual(set(R[f'{axis}_asof'].values()), {last})
+            self.assertEqual(set(R[f'{axis}_asof'].values()) - {None}, {last})
         self.assertIn(R['cell'], ('순항', '과열·균열', '눌림', '위기'))
 
     def test_each_part_keeps_its_own_date(self):

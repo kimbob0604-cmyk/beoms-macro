@@ -12,6 +12,7 @@
 import numpy as np
 import pandas as pd
 
+import evstat
 import store
 from build2 import r, tail
 
@@ -60,24 +61,17 @@ def back(s, days):
 
 
 def evidence(ix, y):
-    """공포·탐욕 구간에 새로 들어간 날 뒤 10년 금리 변화(bp)"""
+    """공포·탐욕 구간에 새로 들어간 날 뒤 10년 금리 변화(bp). 세는 규칙은 evstat.py"""
     H = {'1개월': 21, '3개월': 63, '6개월': 126}
-    y = y.reindex(ix.index)
-    fwd = {h: (y.shift(-n) - y) * 100 for h, n in H.items()}
-    base = {h: f.dropna() for h, f in fwd.items()}
+    y = y.reindex(ix.index).dropna()
     out = []
     for nm, mask in (('공포 (25 아래로)', ix < 25), ('탐욕 (75 위로)', ix > 75)):
-        days, last = [], -99
-        for i, d in enumerate(ix.index):
-            if mask.iloc[i] and (i == 0 or not mask.iloc[i - 1]) and i - last >= 20:
-                days.append(d)
-                last = i
-        row = {'name': nm, 'n': len(days), 'dates': days[-4:]}
-        for h, f in fwd.items():
-            v = f.reindex(days).dropna()
-            row[h] = {'mean': r(v.mean(), 1) if len(v) else None, 'down': r((v < 0).mean() * 100, 0) if len(v) else None, 'n': len(v),
-                      'base': r(base[h].mean(), 1), 'base_down': r((base[h] < 0).mean() * 100, 0)}
-        out.append(row)
+        row = evstat.evidence(y, mask, y.index[0], H, how='diff')
+        for h in H:
+            x = row[h]
+            x['down'] = None if x['win'] is None else 100 - x['win']
+            x['base_down'] = None if x['base_win'] is None else 100 - x['base_win']
+        out.append({'name': nm, **row})
     return out
 
 
@@ -142,7 +136,7 @@ def build(S, M, dump, now, c):
         if _s(S, 'vol:move') is not None:
             ex['변동성 (MOVE)'] = (_s(S, 'vol:move'), False)
         if _s(S, 'cftc:ust10:am') is not None:
-            ex['포지션 (CFTC 자산운용사)'] = (_s(S, 'cftc:ust10:am'), True)
+            ex['포지션 (CFTC 자산운용사)'] = (evstat.known(_s(S, 'cftc:ust10:am'), 'cftc:ust10:am'), True)      # 화요일 기준 자료가 금요일에 나온다
         D, ix = fg(yu, ex)
         out['us'] = side('미국 국채', yu, D, ix, yu, 'us', c)
     yk = _s(S, 'kr:ktb10y')

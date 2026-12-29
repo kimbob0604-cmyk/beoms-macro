@@ -64,7 +64,8 @@ def regime_line(T):
     R = T['regime']
     now, prev = R['cell'] or '자료 부족', R.get('cell_prev') or '자료 부족'
     return (f"<b>국면 {esc(now)}</b>  위험선호 {num(R['risk'])}, 유동성과 크레딧 {num(R['liq'])}"
-            + (f"  <i>(한 달 전에도 {esc(prev)})</i>" if now == prev else f"  <i>(한 달 전 {esc(prev)})</i>"))
+            + (f"  <i>(한 달 전에도 {esc(prev)})</i>" if now == prev else f"  <i>(한 달 전 {esc(prev)})</i>")
+            + ('  <i>구성이 엇갈린다</i>' if R.get('risk_split') or R.get('liq_split') else ''))
 
 
 def snapshot(T):

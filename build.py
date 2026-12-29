@@ -19,6 +19,7 @@ import build_alert
 import build_bond
 import build_ref
 import config
+import evstat
 import store
 from glossary import G
 
@@ -93,10 +94,14 @@ def chg60_rank(s, sign=1, diff=False):
     return pct_rank(c), c
 
 
+RISK_NAMES = ('고베타÷저변동', '경기소비÷필수소비', '동일가중÷시총가중', '신흥÷미국')
+RISK_BUNDLE = ('경기민감 대 방어', '경기민감 대 방어', '시장 폭', '신흥국')      # 고베타÷저변동과 경기소비÷필수소비는 2011년 이후 상관 0.70 → 한 묶음
+
+
 def risk_parts(S):
-    """위험선호 축의 재료(비율 계열, VIX, 60일선 위 비율)와 구성 목록. risk_score 와 build_sim.py(지난 날의 점수)가 같이 쓴다"""
-    spec = [(name, f'{a}|{b}', lambda s: s.pct_change(60), 500, False) for name, (a, b) in zip(('고베타÷저변동', '경기소비÷필수소비', '동일가중÷시총가중', '신흥÷미국'), RISK)]
-    spec += [('VIX(역)', 'px:vix', lambda s: s, 500, True), ('60일선 위 종목 비율', 'kr:ma60', lambda s: s, 500, False)]
+    """위험선호 축의 재료(비율 계열, VIX, 60일선 위 비율)와 구성 목록. regime 과 build_sim.py(지난 날의 점수)가 같이 쓴다"""
+    spec = [(name, f'{a}|{b}', lambda s: s.pct_change(60), 500, False, bundle) for name, bundle, (a, b) in zip(RISK_NAMES, RISK_BUNDLE, RISK)]
+    spec += [('VIX(역)', 'px:vix', lambda s: s, 500, True, '변동성'), ('60일선 위 종목 비율', 'kr:ma60', lambda s: s, 500, False, '한국 폭')]
     D = {f'{a}|{b}': ratio(S, a, b) for a, b in RISK if a in S and b in S}
     D.update({k: S[k] for k in ('px:vix', 'kr:ma60') if k in S})
     return D, spec
@@ -107,23 +112,65 @@ def risk_score(S, at=None):
     return build2.axis(D, spec, at)
 
 
-def regime(S):
-    def score(at=None):
-        rk, rparts, rasof = risk_score(S, at)
-        lq, lparts, lasof = build2.liq_score(S, at)
-        return rk, lq, rparts, lparts, rasof, lasof
-    now = score()
-    ago = S['px:spx'].index[-21]
-    old = score(ago)
-    d1 = S['px:spx'].index[-2]                  # 직전 거래일 — 알림의 '전날 대비' (2026-11-26 사용자: 매일 변화를 보이게)
-    y = score(d1)
-    w1 = S['px:spx'].index[-6]                  # 5거래일 전 — 오늘 탭 '매크로 점수'의 '전주 대비'
-    wk = score(w1)
-    cell = lambda rk, lq: None if rk is None or lq is None else ('순항' if lq >= 50 else '과열·균열') if rk >= 50 else ('눌림' if lq >= 50 else '위기')
-    return {'risk': now[0], 'liq': now[1], 'cell': cell(now[0], now[1]), 'risk_prev': old[0], 'liq_prev': old[1], 'cell_prev': cell(old[0], old[1]), 'prev_date': ago,
-            'risk_d1': y[0], 'liq_d1': y[1], 'cell_d1': cell(y[0], y[1]), 'd1_date': d1,
-            'risk_w1': wk[0], 'liq_w1': wk[1], 'w1_date': w1,
-            'risk_parts': now[2], 'liq_parts': now[3], 'risk_asof': now[4], 'liq_asof': now[5], 'min_parts': build2.MIN_PARTS}
+CELLS = {(1, 1): '순항', (1, 0): '과열·균열', (0, 1): '눌림', (0, 0): '위기'}                       # (위험선호 쪽, 유동성 쪽)
+MACRO_CELLS = {(1, 0): '골디락스', (1, 1): '리플레이션', (0, 1): '스태그플레이션', (0, 0): '둔화'}      # (성장 쪽, 물가 쪽)
+
+
+def plane(K, raw, cal, spec_x, Dx, spec_y, Dy, names):
+    """두 축의 평면 하나: 지금 점수, 완충을 둔 칸, 지난 날의 칸. K·D 는 알 수 있게 된 날 기준"""
+    out = {}
+    paths = []
+    for tag, D, spec in (('x', Dx, spec_x), ('y', Dy, spec_y)):
+        score, parts, asof_ = build2.axis(D, spec, None, raw)
+        path, _, sd = build2.axis_path(D, spec, cal)
+        side = build2.sides(path)
+        cut = sd.dropna()
+        out[tag] = {'score': score, 'parts': parts, 'asof': asof_, 'path': path, 'side': side, 'sd': build2.spread(parts, spec),
+                    'sd_hi': r(cut.quantile(0.8), 0) if len(cut) >= 250 else None, 'at': lambda at, D=D, spec=spec: build2.axis(D, spec, at)[0]}
+        paths.append(side)
+    X, Y = out['x'], out['y']
+    both = pd.concat(paths, axis=1).dropna()
+    cells = pd.Series([names[(int(a), int(b))] for a, b in both.to_numpy()], index=both.index)
+    live = X['score'] is not None and Y['score'] is not None and len(cells)
+    raw_cell = names[(int(X['score'] >= 50), int(Y['score'] >= 50))] if live else None
+    since = None
+    if live:
+        same = (cells != cells.iloc[-1]).to_numpy()
+        since = cells.index[len(same) - int(np.argmax(same[::-1]))] if same.any() else cells.index[0]
+    out.update(cell=cells.iloc[-1] if live else None, cell_raw=raw_cell, cells=cells, since=since)
+    for tag in ('x', 'y'):
+        v = out[tag]
+        v['split'] = v['sd'] is not None and v['sd_hi'] is not None and v['sd'] >= v['sd_hi']
+        v['band'] = v['score'] is not None and build2.BAND[0] < v['score'] < build2.BAND[1]
+    return out
+
+
+def regime(S, lagged=True):
+    """국면: 위험선호 × 유동성·크레딧, 성장 × 물가(시장이 가격에 넣은 것). lagged=False 면 S 를 이미 '알 수 있게 된 날' 기준으로 본다(시험용)"""
+    cal = pd.Index(S['px:spx'].dropna().index)
+    K = evstat.known_all(S, cal[-1]) if lagged else S
+    D, rspec = risk_parts(K)
+    P = plane(K, S if lagged else None, cal, rspec, D, build2.LIQ_SPEC, K, CELLS)
+    M = build2.macro_parts(K)
+    Q = plane(K, S if lagged else None, cal, build2.GROWTH_SPEC, M, build2.INFL_SPEC, M, MACRO_CELLS)
+    R, L = P['x'], P['y']
+    ago, d1, w1 = cal[-21], cal[-2], cal[-6]      # 한 달 전 / 직전 거래일(알림의 '전날 대비') / 5거래일 전(오늘 탭의 '전주 대비')
+    at = lambda cells, d: (lambda c: c.iloc[-1] if len(c) else None)(cells[cells.index <= d])
+    live = P['cell'] is not None
+    out = {'risk': R['score'], 'liq': L['score'], 'cell': P['cell'], 'cell_raw': P['cell_raw'], 'since': P['since'], 'band': list(build2.BAND),
+           'risk_prev': R['at'](ago), 'liq_prev': L['at'](ago), 'cell_prev': at(P['cells'], ago) if live else None, 'prev_date': ago,
+           'risk_d1': R['at'](d1), 'liq_d1': L['at'](d1), 'cell_d1': at(P['cells'], d1) if live else None, 'd1_date': d1,
+           'risk_w1': R['at'](w1), 'liq_w1': L['at'](w1), 'w1_date': w1,
+           'risk_parts': R['parts'], 'liq_parts': L['parts'], 'risk_asof': R['asof'], 'liq_asof': L['asof'], 'min_parts': build2.MIN_PARTS,
+           'risk_split': R['split'], 'liq_split': L['split'], 'risk_sd': R['sd'], 'liq_sd': L['sd'], 'risk_band': R['band'], 'liq_band': L['band'],
+           'bundles': {'risk': {n: b for n, *_, b in rspec}, 'liq': {n: b for n, *_, b in build2.LIQ_SPEC}}}
+    G, I = Q['x'], Q['y']
+    out['macro'] = {'growth': G['score'], 'infl': I['score'], 'cell': Q['cell'], 'cell_raw': Q['cell_raw'], 'since': Q['since'],
+                    'growth_prev': G['at'](ago), 'infl_prev': I['at'](ago), 'cell_prev': at(Q['cells'], ago) if Q['cell'] is not None else None,
+                    'growth_parts': G['parts'], 'infl_parts': I['parts'], 'growth_asof': G['asof'], 'infl_asof': I['asof'],
+                    'growth_split': G['split'], 'infl_split': I['split'], 'growth_band': G['band'], 'infl_band': I['band'],
+                    'min_parts': {'growth': build2.need(build2.GROWTH_SPEC), 'infl': build2.need(build2.INFL_SPEC)}}
+    return out
 
 
 def us_to_kr(S):
@@ -179,25 +226,17 @@ def boards(S):
     F = board_frames(S)
     k, idx, A, pb, vix, vix3m, thr, fp5, c5, fthr, bottom, hot = (F[x] for x in ('k', 'idx', 'A', 'pb', 'vix', 'vix3m', 'thr', 'fp5', 'c5', 'fthr', 'bottom', 'hot'))
     start = '2011-06-01'
-    H = {'1개월': 20, '3개월': 60, '6개월': 120, '12개월': 250}
-    fwd = {h: (k.shift(-n) / k - 1) * 100 for h, n in H.items()}
+    H = evstat.H
+    fwd = {h: evstat.forward(k, n) for h, n in H.items()}
     base = {h: {'mean': r(f[f.index >= start].mean(), 1), 'win': r((f[f.index >= start] > 0).mean() * 100, 0)} for h, f in fwd.items()}
 
     def events(mask):
-        """조건이 켜진 날 중, 직전 20거래일 안에 이미 잡힌 날이 없는 날만"""
-        out, last = [], -99
-        pos = {d: i for i, d in enumerate(idx)}
-        for d in mask[mask & (mask.index >= start)].index:
-            if pos[d] - last >= 20:
-                out.append(d)
-                last = pos[d]
-        return out
+        """조건이 새로 켜진 날(규칙은 evstat.py)"""
+        return evstat.onsets(idx, mask.fillna(False).astype(bool), start)
 
     def stats(ev):
-        row = {'n': len(ev), 'dates': ev[-6:]}
-        for h, f in fwd.items():
-            v = f.reindex(ev).dropna()
-            row[h] = {'n': len(v), 'mean': r(v.mean(), 1) if len(v) else None, 'med': r(v.median(), 1) if len(v) else None, 'win': r((v > 0).mean() * 100, 0) if len(v) else None}
+        row = evstat.study(k, ev, start, H)
+        row['dates'] = ev[-6:]
         return row
 
     def board(df, ok, values):
@@ -212,7 +251,7 @@ def boards(S):
           '반대매매 비중 상위 5%': f'{last(fp5)}% (기준 {last(fthr)}%)', '신용잔고 5일 −3% 이하': f'{last(c5)}%'}
     vh = {'ADR > 120': f'{last(A["kr:adr20"])}', '볼밴 상단 돌파 비율 상위 5%': f'{last(A["kr:bbup"])}% (기준 {last(thr["kr:bbup"])}%)', 'RSI>70 비율 상위 5%': f'{last(A["kr:rsi70"])}% (기준 {last(thr["kr:rsi70"])}%)',
           '신고가 비율 상위 5%': f'{last(A["kr:nh"])}% (기준 {last(thr["kr:nh"])}%)', 'KOSPI > 볼밴 상단': f'%B {last(pb, 2)}'}
-    return {'bottom': board(bottom, F['bottom_ok'], vb), 'hot': board(hot, F['hot_ok'], vh), 'base': base, 'since': start, 'horizons': list(H),
+    return {'bottom': board(bottom, F['bottom_ok'], vb), 'hot': board(hot, F['hot_ok'], vh), 'base': base, 'since': start, 'horizons': list(H), 'rule': evstat.RULE,
             'pctb': {'d': list(idx[-750:]), 'v': [r(x, 3) for x in pb.iloc[-750:]]}}
 
 

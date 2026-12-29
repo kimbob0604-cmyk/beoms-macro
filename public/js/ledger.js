@@ -57,8 +57,8 @@ MU.page(async () => {
   setWhen(now);
 
   // ── 바뀐 기록 ──
-  const KIND = [['큰 것', m => m === 'regime.cell' || /\.count$/.test(m) || m === 'alert.temp'], ['신호판 조건', m => /^(bottom|hot)\./.test(m) && !/\.(count|known)$/.test(m)], ['점수', m => /^regime\.(risk|liq)/.test(m)], ['전부', () => true]];
-  const label = m => m === 'regime.cell' ? '국면' : m === 'regime.risk' ? '위험선호 점수' : m === 'regime.liq' ? '유동성과 크레딧 점수' : m === 'alert.temp' ? '투기 온도'
+  const KIND = [['큰 것', m => m === 'regime.cell' || m === 'macro.cell' || /\.count$/.test(m) || m === 'alert.temp'], ['신호판 조건', m => /^(bottom|hot)\./.test(m) && !/\.(count|known)$/.test(m)], ['점수', m => /^(regime\.(risk|liq)|macro\.(growth|infl))/.test(m)], ['전부', () => true]];
+  const label = m => m === 'regime.cell' ? '국면' : m === 'macro.cell' ? '성장 × 물가 칸' : m === 'macro.growth' ? '성장 점수' : m === 'macro.infl' ? '물가 점수' : m === 'regime.risk' ? '위험선호 점수' : m === 'regime.liq' ? '유동성과 크레딧 점수' : m === 'alert.temp' ? '투기 온도'
     : m.replace(/^regime\.risk\./, '위험선호 · ').replace(/^regime\.liq\./, '유동성 · ').replace(/^bottom\.count$/, '바닥 신호 개수').replace(/^hot\.count$/, '과열 신호 개수')
       .replace(/^bottom\.known$/, '바닥 판정한 조건 수').replace(/^hot\.known$/, '과열 판정한 조건 수').replace(/^bottom\./, '바닥 · ').replace(/^hot\./, '과열 · ');
   const show = (m, v, t) => /^(bottom|hot)\./.test(m) && !/\.(count|known)$/.test(m) ? (v == null ? '자료 없음' : v ? '켜짐' : '꺼짐') : v == null ? esc(t ?? '–') : `${num(v, 0)}${t ? ` ${esc(t)}` : ''}`;

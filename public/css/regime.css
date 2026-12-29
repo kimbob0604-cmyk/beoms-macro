@@ -1,0 +1,16 @@
+/* 국면 화면 */
+.rg-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .rg-grid { grid-template-columns: 1fr; } }
+.rg-map { width: 100%; height: auto; display: block; }
+.rg-map .q { fill: var(--chip); } .rg-map .q.now { fill: var(--on-bg); }
+.rg-map .band { fill: var(--line); opacity: .55; }
+.rg-map .ql { font-size: 11px; fill: var(--sub); font-weight: 700; } .rg-map .ax { font-size: 10px; fill: var(--muted); }
+.rg-map .trail { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; opacity: .75; }
+.rg-map .dot { fill: var(--text); stroke: var(--card); stroke-width: 2; } .rg-map .old { fill: var(--muted); }
+.rg-now { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; margin: 2px 0 10px; }
+.rg-now b { font-size: 22px; font-weight: 800; }
+.rg-tbl td, .rg-tbl th { text-align: right; } .rg-tbl td:first-child, .rg-tbl th:first-child { text-align: left; }
+.rg-tbl th.now, .rg-tbl td.now { background: var(--hover); }
+.rg-tbl td small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.rg-verdict { font-size: 15px; line-height: 1.65; }
+.rg-verdict b { font-weight: 800; }

@@ -7,7 +7,7 @@ MU.page(async () => {
   MU.built(D.built);
   const $ = id => document.getElementById(id);
   const RU = D.rules, HZ = ['1개월', '3개월', '6개월', '12개월'];
-  const beat = e => HZ.filter(h => e[h].mean != null && e[h].mean > e[h].base).length;
+  const beat = e => HZ.filter(h => e[h].sig && e[h].mean > e[h].base).length;
   const STG = { 1: '1단계 바닥 다지기', 2: '2단계 상승', 3: '3단계 천장 다지기', 4: '4단계 하락' };
   const stCls = s => s === 2 ? 'a' : s === 1 ? 'h' : s === 0 ? 'b' : '';
   const stgCls = s => s === 2 ? 'a' : s === 4 ? 'b' : 'h';

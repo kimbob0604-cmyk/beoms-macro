@@ -11,6 +11,7 @@ import store
 API = 'https://api.stlouisfed.org/fred/series/observations'
 S = [  # key, FRED id, 이름, 묶음, 단위, 주기, 용도, 소수
     ('hy_oas', 'BAMLH0A0HYM2', '하이일드 스프레드', '크레딧', '%p', '매일', '비중', 2), ('ccc_oas', 'BAMLH0A3HYC', 'CCC 스프레드', '크레딧', '%p', '매일', '비중', 2),
+    ('baa10y', 'BAA10Y', 'Baa 회사채 − 국채 10년', '크레딧', '%p', '매일', '비중', 2),
     ('b_oas', 'BAMLH0A2HYB', 'B 스프레드', '크레딧', '%p', '매일', '비중', 2), ('bb_oas', 'BAMLH0A1HYBB', 'BB 스프레드', '크레딧', '%p', '매일', '비중', 2),
     ('bbb_oas', 'BAMLC0A4CBBB', 'BBB 스프레드', '크레딧', '%p', '매일', '비중', 2), ('ig_oas', 'BAMLC0A0CM', '우량 회사채 스프레드', '크레딧', '%p', '매일', '비중', 2),
     ('us2y', 'DGS2', '미국 2년 금리', '금리', '%', '매일', '비중', 2), ('us10y', 'DGS10', '미국 10년 금리 (FRED)', '금리', '%', '매일', '비중', 2), ('us30y', 'DGS30', '미국 30년 금리 (FRED)', '금리', '%', '매일', '비중', 2),

@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 import build
+import evstat
 import config
 import site_crypt
 
@@ -33,11 +34,12 @@ class Weekly(unittest.TestCase):
         S = series()
         R = build.regime(S)
         days = S['px:spx'].index
+        K = evstat.known_all(S, days[-1])               # 늦게 공표되는 자료는 그날 알 수 있던 값까지만 자른다
         self.assertEqual(R['w1_date'], days[-6])       # 5거래일 전
         self.assertEqual(R['d1_date'], days[-2])
         for tag in ('w1', 'd1'):
             # 그날까지 자른 데이터로 오늘 점수를 낸 것과 같아야 한다 = 계산식을 따로 두지 않았다
-            past = build.regime({k: s[s.index <= R[f'{tag}_date']] for k, s in S.items()})
+            past = build.regime({k: s[s.index <= R[f'{tag}_date']] for k, s in K.items()}, lagged=False)
             self.assertEqual(R[f'risk_{tag}'], past['risk'], tag)
             self.assertEqual(R[f'liq_{tag}'], past['liq'], tag)
         self.assertNotEqual((R['risk_w1'], R['liq_w1']), (R['risk'], R['liq']))      # 비교가 뜻이 있게 값이 달라야 한다

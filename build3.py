@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 import config
+import evstat
 from build2 import H, asof, chg, evidence, last, pct_rank, r, roll_pct, tail
 from collect_deriv import PAIRS, US_OPT
 from collect_ib import COUNTRY, SI
@@ -73,11 +74,11 @@ def ib_indices(S, M):
     if 'mkt:vol_ratio' in S:
         pe['나스닥 ÷ NYSE 거래량 (20일 평균)'] = rp(S['mkt:vol_ratio'].rolling(20).mean())
     if 'fred:margin_q' in S:
-        pe['신용융자 1년 증가율 (분기)'] = rp(S['fred:margin_q'].pct_change(4))
+        pe['신용융자 1년 증가율 (분기)'] = rp(evstat.known(S['fred:margin_q'].pct_change(4), 'fred:margin_q'))      # 공표 시차: 분기가 끝나고 10~11주 뒤에야 안다
     if 'fred:mmf_retail' in S:
-        pe['소매 MMF 13주 증가율 (역)'] = 100 - rp(S['fred:mmf_retail'].pct_change(13))
+        pe['소매 MMF 13주 증가율 (역)'] = 100 - rp(evstat.known(S['fred:mmf_retail'].pct_change(13), 'fred:mmf_retail'))
     if 'si:spy' in S:
-        pe['공매도 잔고 — SPY (역)'] = 100 - on(roll_pct(S['si:spy'], 72, 24))
+        pe['공매도 잔고 — SPY (역)'] = 100 - on(evstat.known(roll_pct(S['si:spy'], 72, 24), 'si:spy'))
     pe['원자재 3개월 수익률'] = rp(S['px:dbc'].pct_change(63))
     pe['휘발유 3개월 수익률'] = rp(S['px:gasoline'].pct_change(63))
     if 'sent:pc_equity' in S and len(S['sent:pc_equity']) >= 250:

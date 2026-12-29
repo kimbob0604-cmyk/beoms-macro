@@ -44,18 +44,8 @@ def netliq(H):
 
 def axis_hist(D, spec, cal):
     """build2.axis 를 달력 전체에 한꺼번에: 날마다 (점수, 값이 있는 구성 수)"""
-    cols = []
-    for _, key, fn, window, invert in spec:
-        if key not in D:
-            cols.append(pd.Series(np.nan, index=cal))
-            continue
-        x = fn(D[key]).dropna()
-        p = x.rolling(window, min_periods=60).rank(method='max', pct=True) * 100
-        p = p.reindex(p.index.union(cal)).ffill().reindex(cal)
-        cols.append(100 - p if invert else p)
-    X = pd.concat(cols, axis=1)
-    cnt = X.notna().sum(axis=1)
-    return X.mean(axis=1).where(cnt >= build2.MIN_PARTS).round(0), cnt
+    score, cnt, _ = build2.axis_path(D, spec, cal)
+    return score, cnt
 
 
 def variables(S, H, cal):

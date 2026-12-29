@@ -19,21 +19,26 @@ MU.page(async () => {
   const day = d => (d ? ` <span class="muted small">(${esc(MU.md(d))})</span>` : ' <span class="muted small">(기준일 없음)</span>');
   const axis = (name, k, words) => {
     const v = R[k], all = Object.entries(R[`${k}_parts`] || {}), has = all.filter(([, x]) => x != null), when = R[`${k}_asof`] || {};
-    // 축 = 값 있는 구성의 단순 평균이므로, 구성 하나가 50에서 밀어낸 몫 = (점수 − 50) ÷ 구성 수
-    const top = v == null ? [] : has.map(([nm, x]) => [nm, x, (x - 50) / has.length]).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2])).slice(0, 3);
+    // 축 = 묶음 평균들의 평균(상관 높은 구성은 한 묶음). 구성 하나가 50에서 밀어낸 몫 = (점수 − 50) ÷ (그 묶음의 구성 수 × 묶음 수)
+    const tag = (R.bundles || {})[k] || {}, size = {};
+    has.forEach(([nm]) => { const b = tag[nm] || nm; size[b] = (size[b] || 0) + 1; });
+    const nb = Object.keys(size).length || 1;
+    const top = v == null ? [] : has.map(([nm, x]) => [nm, x, (x - 50) / ((size[tag[nm] || nm] || 1) * nb)]).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2])).slice(0, 3);
+    const flags = [R[`${k}_band`] ? `점수가 완충(${(R.band || [45, 55]).join('~')}) 안이다. 이 사이에서는 칸을 바꾸지 않는다` : '', R[`${k}_split`] ? `구성이 엇갈린다(묶음 사이 흩어짐 ${num(R[`${k}_sd`], 0)}). 평균 하나로 읽기 어렵다` : ''].filter(Boolean);
     return `<div><div class="muted small">${name}</div>
       <div class="big">${v == null ? '–' : num(v, 0)}<small> / 100 · ${v == null ? '자료 부족' : words[v >= 50 ? 0 : 1]}</small></div>
       ${v == null ? `<p class="small">값 있는 구성 ${has.length}개, 최소 ${R.min_parts ?? 4}개가 필요해 점수를 내지 않는다.</p>` : ''}
       <div class="kv"><div><span>전일 대비</span> <b>${diff(v, R[`${k}_d1`])}</b></div><div><span>전주 대비</span> <b>${diff(v, R[`${k}_w1`])}</b></div></div>
+      ${flags.length ? `<p class="small warn-text">${flags.join('<br>')}</p>` : ''}
       <ul class="contrib">${top.map(([nm, x, c]) => `<li><span>${esc(nm)} <span class="muted small">${num(x, 0)}점</span></span><b class="${MU.sgn(c)}">약 ${c > 0 ? '+' : c < 0 ? '−' : '±'}${num(Math.abs(c), 1)}</b></li>`).join('')}</ul>
       <p class="small muted">구성 전부(각 0~100, 괄호는 기준일): ${all.map(([nm, x]) => `${esc(nm)} <b>${x == null ? '–' : num(x, 0)}</b>${day(when[nm])}`).join(', ')}</p></div>`;
   };
   const MEAN = { '순항': '위험선호 높음 · 유동성·크레딧 양호', '과열·균열': '위험선호 높음 · 유동성·크레딧 악화', '눌림': '위험선호 낮음 · 유동성·크레딧 양호', '위기': '위험선호 낮음 · 유동성·크레딧 악화' };
   document.getElementById('score').innerHTML = `<h2>매크로 점수 ${use('비중')}</h2>
-    <p class="sub">위험선호와 유동성·크레딧 두 축(0~100, 50이 기준). 하나로 합친 점수는 없고, 종합 등급은 두 축이 놓인 국면 칸이다.</p>
-    <div class="read">종합 등급 <b>${esc(R.cell || '자료 부족')}</b>${R.cell ? ` — ${MEAN[R.cell] || ''}` : ''}${R.cell_d1 && R.cell_d1 !== R.cell ? ` (전일 ${esc(R.cell_d1)})` : ''}</div>
+    <p class="sub">위험선호와 유동성·크레딧 두 축(0~100, 50이 기준). 하나로 합친 점수는 없고, 종합 등급은 두 축이 놓인 국면 칸이다. 칸은 점수가 ${(R.band || [45, 55])[1]}를 넘거나 ${(R.band || [45, 55])[0]} 아래로 내려가야 바뀐다.</p>
+    <div class="read">종합 등급 <b>${esc(R.cell || '자료 부족')}</b>${R.cell ? ` — ${MEAN[R.cell] || ''}` : ''}${R.cell_d1 && R.cell_d1 !== R.cell ? ` (전일 ${esc(R.cell_d1)})` : ''}${R.cell && R.since ? ` <span class="muted small">${esc(MU.md(R.since))}부터</span>` : ''}${R.cell && R.cell_raw && R.cell_raw !== R.cell ? ` <span class="muted small">· 50 한 줄로 자르면 ${esc(R.cell_raw)}</span>` : ''}</div>
     <div class="grid2" style="margin:10px 0 0">${axis('위험선호', 'risk', ['높음', '낮음'])}${axis('유동성·크레딧', 'liq', ['양호', '악화'])}</div>
-    <p class="note">크게 기여한 3개 = (구성 점수 − 50) ÷ 값 있는 구성 수의 절댓값 순. 그 축 점수를 50에서 올린(+)·내린(−) 점수이며, 반올림한 구성 점수로 셈해 '약'이다.
+    <p class="note">서로 상관이 높은 구성은 한 묶음으로 한 번만 센다(위험선호: 고베타÷저변동과 경기소비÷필수소비 / 유동성·크레딧: 스프레드 셋, 순유동성과 금융여건, 달러와 실질금리). 크게 기여한 3개 = (구성 점수 − 50) ÷ (묶음 안 구성 수 × 묶음 수)의 절댓값 순. 그 축 점수를 50에서 올린(+)·내린(−) 점수이며, 반올림한 구성 점수로 셈해 '약'이다.
       전일 = ${R.d1_date ? esc(MU.md(R.d1_date)) : '–'}, 전주 = 5거래일 전${R.w1_date ? `(${esc(MU.md(R.w1_date))})` : ''} 값과의 차이(S&P500 거래일 기준).</p>`;
 
   // 국면
@@ -41,11 +46,11 @@ MU.page(async () => {
   const cell = ([n, d]) => `<div class="cell${R.cell === n ? ' now' : R.cell_prev === n ? ' was' : ''}"><b>${n}${R.cell === n ? ' ← 지금' : R.cell_prev === n ? ' (한 달 전)' : ''}</b><span>${d}</span></div>`;
   document.getElementById('regime').innerHTML = `<h2>국면 ${use('비중')}</h2>
     <p class="sub">위험선호와 유동성, 크레딧을 각각 백분위(0~100)로 본다. 일간 지표는 약 2년, 주간 지표는 약 5년 안에서의 위치. 50이 기준.</p>
-    <div class="regime"><div></div><div class="ax">유동성·크레딧 양호 (≥50)</div><div class="ax">유동성·크레딧 악화 (&lt;50)</div>
-      <div class="ax">위험선호 높음<br>(≥50)</div>${cell(cells[0])}${cell(cells[1])}
-      <div class="ax">위험선호 낮음<br>(&lt;50)</div>${cell(cells[2])}${cell(cells[3])}</div>
+    <div class="regime"><div></div><div class="ax">유동성·크레딧 양호</div><div class="ax">유동성·크레딧 악화</div>
+      <div class="ax">위험선호 높음</div>${cell(cells[0])}${cell(cells[1])}
+      <div class="ax">위험선호 낮음</div>${cell(cells[2])}${cell(cells[3])}</div>
     <div class="read">한 달 전과 비교 — 위험선호 <b>${R.risk_prev ?? '–'}</b> → <b>${R.risk ?? '–'}</b>, 유동성과 크레딧 <b>${R.liq_prev ?? '–'}</b> → <b>${R.liq ?? '–'}</b>, ${!R.cell || !R.cell_prev ? '<b>자료 부족</b>으로 칸 이동은 판단하지 않는다' : R.cell !== R.cell_prev ? `<b>${esc(R.cell_prev)}</b>에서 <b>${esc(R.cell)}</b> 칸으로 이동` : `같은 <b>${esc(R.cell)}</b> 칸`}.</div>
-    <p class="note">유동성·크레딧 축은 신용 스프레드·연준 순유동성·금융여건·달러·실질금리로 계산한다(<a class="lnk" href="weight.html">비중 탭</a>). 국면별 주식 비중은 사이트가 정하지 않는다 — 비중 탭의 '내 비중표'에 직접 적는다.</p>`;
+    <p class="note">네 칸에서 그 뒤 자산이 실제로 어땠는지, 성장 × 물가 평면은 <a class="lnk" href="regime.html">국면 탭</a>에 있다. 유동성·크레딧 축은 신용 스프레드·연준 순유동성·금융여건·달러·실질금리로 계산한다(<a class="lnk" href="weight.html">비중 탭</a>). 국면별 주식 비중은 사이트가 정하지 않는다 — 비중 탭의 '내 비중표'에 직접 적는다.</p>`;
 
   // 신호 요약
   const B = T.bottom, H = T.hot;

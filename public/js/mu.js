@@ -175,12 +175,23 @@ const MU = (() => {
   // z-점수 막대: 가운데가 0, 오른쪽이 +. lim 은 막대 끝의 값
   const zbar = (z, lim = 3) => z == null ? '' : `<span class="zbar"><i class="${z >= 0 ? 'p' : 'n'}" style="${z >= 0 ? 'left:50%' : `right:50%`};width:${Math.min(50, Math.abs(z) / lim * 50)}%"></i></span>`;
   const parts = (o, bad) => `<div class="parts">${Object.entries(o).map(([k, v]) => `<div><span>${esc(k)}</span>${gauge(v, bad)}<b>${v ?? '–'}</b></div>`).join('')}</div>`;
-  // 과거 근거 표: rows = [[이름, {n, dates, since, '1개월': {mean, win, base, base_win}, …}], …]
+  // 과거 근거 표: rows = [[이름, {n, dates, since, '1개월': {n, thin, mean, lo, hi, sig, base}, …}], …]. 세는 규칙은 evstat.py
+  // 칸 하나: 평균(구간이 '아무 날' 평균을 벗어날 때만 색), 그 아래 90% 구간과 쓴 사건 수. 사건이 10번 미만이면 '표본 부족'만 적는다
+  const evCell = (x, u = '%', flip = false) => {
+    if (!x) return '<td class="muted">–</td>';
+    if (x.thin || x.mean == null) return `<td class="muted small">표본 부족<br>n=${x.n ?? 0}</td>`;
+    if (x.lo == null) return `<td class="${x.mean > x.base ? 'up' : 'down'}">${pm(x.mean, 1, u)}</td>`;      // 옛 자료(구간 없음)
+    const good = flip ? x.mean < x.base : x.mean > x.base;
+    return `<td><b class="${x.sig ? (good ? 'up' : 'down') : ''}">${pm(x.mean, 1, u)}</b><br><span class="small muted">${pm(x.lo, 1, '')}~${pm(x.hi, 1, '')} · n=${x.n}</span></td>`;
+  };
+  const evNote = (target, rule) => `신호가 <b>새로 켜진 날</b>만 사건으로 센다(켜져 있는 동안은 한 번, ${(rule || {}).gap ?? 20}거래일 안에 다시 켜진 것은 같은 사건). <b>다음 거래일 종가</b>에 들어가 그 기간 뒤 종가까지의 ${esc(target)}이고, 보유 기간이 겹치는 사건은 뺀다(그래서 긴 기간일수록 n 이 작다).
+    아래 작은 글씨는 평균의 90% 구간과 쓴 사건 수. 구간이 '아무 날' 평균을 벗어날 때만 색을 칠한다(빨강 = 더 좋음, 파랑 = 더 나쁨). 사건이 10번 미만이면 숫자를 내지 않는다.
+    '지금 읽으면'의 기간 수도 색이 칠해진 칸만 센다. 신호 수십 개와 기간 여럿을 같이 보므로 색이 칠해진 칸도 열에 하나쯤은 우연이다. 늦게 공표되는 자료는 알 수 있게 된 날부터 쓴다.`;
   function evidence(rows, target = 'KOSPI') {
     const HZ = ['1개월', '3개월', '6개월', '12개월'];
-    const line = ([nm, e]) => `<tr><td>${esc(nm)}</td><td>${e.n}</td>${HZ.map(h => { const x = e[h]; return `<td class="${x.mean == null ? 'muted' : x.mean > x.base ? 'up' : 'down'}">${pm(x.mean)}</td><td class="muted">${pm(x.base)}</td>`; }).join('')}<td class="small muted" style="text-align:left">${(e.dates || []).slice(-3).join(', ')}</td></tr>`;
-    return `<div class="scroll-x"><table class="tbl"><thead><tr><th>신호</th><th>횟수</th>${HZ.map(h => `<th>${h} 뒤</th><th>아무 날</th>`).join('')}<th class="l">최근 발생</th></tr></thead><tbody>${rows.map(line).join('')}</tbody></table></div>
-      <p class="note">신호 뒤 ${esc(target)} 평균 수익률과, 같은 기간 아무 날이나 샀을 때의 평균. 20거래일 안의 반복은 한 번으로 센다. 빨강 = 아무 날보다 좋음, 파랑 = 나쁨. 그날까지의 값만 써서 계산한다.</p>`;
+    const line = ([nm, e]) => `<tr><td>${esc(nm)}</td><td>${e.n}</td>${HZ.map(h => `${evCell(e[h])}<td class="muted">${e[h] ? pm(e[h].base) : '–'}</td>`).join('')}<td class="small muted" style="text-align:left">${(e.dates || []).slice(-3).join(', ')}</td></tr>`;
+    return `<div class="scroll-x"><table class="tbl"><thead><tr><th>신호</th><th>사건</th>${HZ.map(h => `<th>${h} 뒤</th><th>아무 날</th>`).join('')}<th class="l">최근 발생</th></tr></thead><tbody>${rows.map(line).join('')}</tbody></table></div>
+      <p class="note">${evNote(`${target} 평균 수익률`)}</p>`;
   }
 
   function spark(vals, w = 84, h = 22) {
@@ -194,5 +205,5 @@ const MU = (() => {
   const pos = p => p == null ? '' : `<span class="pos" title="52주 위치 ${p}%"><i style="left:${p}%"></i></span>`;
   // 받기 실패는 get 이 이미 적어 둔다. 그 밖(그리다 멈춤)은 여기서 상태 표시·띠에 올린다
   const fail = e => { console.error(e); if (!e.shown) failed.set('화면', `화면을 그리다 멈췄다: ${e.message}`); paint(); };
-  return { md, page, shell, built, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, zbar };
+  return { md, page, shell, built, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
 })();

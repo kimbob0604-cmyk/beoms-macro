@@ -15,7 +15,7 @@ MU.page(async () => {
     const conds = b.conds.map(c => {
       const a = c.alone['6개월'];
       return `<div class="cond${c.on ? ' on' : ''}${c.na ? ' na' : ''}"><i class="dot"></i><span class="nm">${esc(c.name)}</span><span class="val">${c.na ? '자료 없음' : esc(c.value ?? '')}</span>
-        <span class="ev" title="이 조건 하나만 켜졌던 과거 ${c.alone.n}번의 6개월 뒤 KOSPI">단독 ${c.alone.n}번 · 6개월 뒤 ${pm(a.mean)} (${a.win ?? '–'}%)</span></div>`;
+        <span class="ev" title="이 조건 하나만 켜졌던 과거 ${c.alone.n}번의 6개월 뒤 KOSPI">단독 ${c.alone.n}번 · 6개월 뒤 ${a.thin || a.mean == null ? `표본 부족(n=${a.n})` : `${pm(a.mean)} (${a.win ?? '–'}%, n=${a.n})`}</span></div>`;
     }).join('');
     document.getElementById(id).innerHTML = `<h2>${title} ${use('타이밍')} ${asof(b.date)}</h2><p class="sub">${sub}</p>
       <div class="big">${b.count}<small> / ${b.max} · 전일 ${b.prev}${b.known != null && b.known < b.max ? ` · <b class="down">자료 없는 조건 ${b.max - b.known}개</b>(꺼진 것이 아니라 판정하지 못함)` : ''}</small></div>${conds}`;
@@ -23,26 +23,27 @@ MU.page(async () => {
   board('bottom', B.bottom, '바닥 신호판', `과매도 조건 ${B.bottom.max}개 중 켜진 개수 (가격 6개 + 빚 2개: 반대매매·신용잔고)`);
   board('hot', B.hot, '과열 신호판', `과열 조건 ${B.hot.max}개 중 켜진 개수`);
 
-  // 과거 근거
-  const head = `<tr><th>켜진 개수</th><th>횟수</th>${HZ.map(h => `<th>${h} 뒤 평균</th><th>오른 비율</th>`).join('')}<th class="l">최근 발생</th></tr>`;
-  const line = (label, x, now) => `<tr class="${now ? 'sel' : ''}"><td>${label}</td><td>${x.n}</td>${HZ.map(h => `<td class="${cls(x[h].mean, base[h].mean)}">${pm(x[h].mean)}</td><td>${x[h].win ?? '–'}%</td>`).join('')}<td class="l small muted">${(x.dates || []).slice(-3).join(', ')}</td></tr>`;
+  // 과거 근거 (세는 규칙은 evstat.py: 새로 켜진 날, 다음 거래일 진입, 겹치지 않는 창, 90% 구간)
+  const head = `<tr><th>켜진 개수</th><th>사건</th>${HZ.map(h => `<th>${h} 뒤 평균</th><th>오른 비율</th>`).join('')}<th class="l">최근 발생</th></tr>`;
+  const line = (label, x, now) => `<tr class="${now ? 'sel' : ''}"><td>${label}</td><td>${x.n}</td>${HZ.map(h => `${MU.evCell(x[h])}<td>${x[h].thin || x[h].win == null ? '–' : `${x[h].win}%`}</td>`).join('')}<td class="l small muted">${(x.dates || []).slice(-3).join(', ')}</td></tr>`;
   const baseRow = `<tr class="grp"><td>아무 날이나 샀을 때 (비교 기준)</td><td></td>${HZ.map(h => `<td>${pm(base[h].mean)}</td><td>${base[h].win}%</td>`).join('')}<td></td></tr>`;
   const b6 = B.bottom.by_count.find(x => x.k === Math.max(1, B.bottom.count)) || B.bottom.by_count[0];
-  const better = HZ.filter(h => b6[h].mean != null && b6[h].mean > base[h].mean).length;
-  // 신호판 전체가 비교 기준을 얼마나 이기는지: (개수 × 기간) 칸 중 평균이 기준보다 높은 비율, 조건 하나씩은 6개월 기준
-  const cellsAll = B.bottom.by_count.filter(x => x.n >= 10).flatMap(x => HZ.map(h => x[h].mean != null && x[h].mean > base[h].mean));
-  const winShare = cellsAll.length ? Math.round(cellsAll.filter(Boolean).length / cellsAll.length * 100) : null;
-  const strong = B.bottom.conds.filter(c => c.alone.n >= 10 && c.alone['6개월'].mean != null && c.alone['6개월'].mean - base['6개월'].mean >= 3).map(c => `${c.name}(6개월 뒤 ${pm(c.alone['6개월'].mean)}, ${c.alone.n}번)`);
-  const verdict = winShare == null ? '' : `표본 10번 이상인 칸 중 <b>${winShare}%</b>만 비교 기준을 이겼다 → ${winShare >= 70 ? '과거에는 꽤 잘 맞은 신호다' : winShare >= 50 ? '기준보다 조금 나은 정도라 <b>참고용</b>으로 본다' : '아무 날이나 산 것과 차이가 없어 <b>참고용</b>이다(이 기간 KOSPI가 크게 올라 비교 기준이 높다)'}.
-      ${strong.length ? `조건 하나만 봤을 때 차이가 큰 것: ${strong.join(', ')}.` : '조건 하나만으로 기준을 3%p 넘게 이긴 것은 없다.'}`;
+  const shown = x => HZ.filter(h => !x[h].thin && x[h].mean != null);
+  const sigUp = x => shown(x).filter(h => x[h].sig && x[h].mean > x[h].base);
+  // 신호판 전체가 비교 기준과 다른지: 표본이 되는 (개수 × 기간) 칸 중 구간이 기준을 벗어난 칸
+  const cellsAll = B.bottom.by_count.flatMap(x => shown(x).map(h => x[h]));
+  const sigN = cellsAll.filter(c => c.sig && c.mean > c.base).length;
+  const strong = B.bottom.conds.filter(c => { const a = c.alone['6개월']; return !a.thin && a.sig && a.mean > a.base; }).map(c => `${c.name}(6개월 뒤 ${pm(c.alone['6개월'].mean)}, n=${c.alone['6개월'].n})`);
+  const verdict = !cellsAll.length ? '표본이 되는 칸이 없다.' : `표본이 되는 ${cellsAll.length}칸 중 구간이 비교 기준 위로 벗어난 칸은 <b>${sigN}칸</b>이다(우연으로도 열에 하나쯤은 벗어난다) → ${sigN / cellsAll.length >= 0.3 ? '과거에는 기준보다 나았던 신호다' : '아무 날이나 산 것과 <b>가르기 어렵다</b>. 참고용으로만 본다'}.
+      ${strong.length ? `조건 하나만 봤을 때 구간이 기준 위로 벗어난 것: ${strong.join(', ')}.` : '조건 하나만으로 구간이 기준 위로 벗어난 것은 없다.'}`;
   document.getElementById('evidence').innerHTML = `<h2>과거 근거 — 신호 뒤 KOSPI 수익률 ${use('타이밍')}</h2>
-    <p class="sub">${esc(B.since)} 이후. 조건이 그 개수 이상 켜진 날(20거래일 안의 반복은 한 번으로) 뒤의 KOSPI 수익률. 빨강 = 아무 날이나 샀을 때보다 좋음, 파랑 = 나쁨.</p>
+    <p class="sub">${esc(B.since)} 이후. 조건이 그 개수 이상으로 <b>새로 켜진 날</b> 뒤의 KOSPI 수익률(다음 거래일 종가 진입). 작은 글씨는 평균의 90% 구간과 사건 수.</p>
     <div class="scroll-x"><table class="tbl"><thead>${head}</thead><tbody>${baseRow}
       <tr class="grp"><td colspan="${3 + HZ.length * 2}">바닥 신호 (과매도)</td></tr>${B.bottom.by_count.map(x => line(`${x.k}개 이상`, x, x.k === B.bottom.count)).join('')}
       <tr class="grp"><td colspan="${3 + HZ.length * 2}">과열 신호</td></tr>${B.hot.by_count.map(x => line(`${x.k}개 이상`, x, x.k === B.hot.count)).join('')}</tbody></table></div>
-    <div class="read">지금 읽으면 — 바닥 신호 <b>${B.bottom.count}개</b>. ${B.bottom.count ? `과거 ${b6.k}개 이상 켜진 ${b6.n}번을 보면, ${HZ.length}개 기간 중 <b>${better}개</b>에서 비교 기준(아무 날이나 샀을 때)보다 평균 수익률이 높았다.` : ''}
+    <div class="read">지금 읽으면 — 바닥 신호 <b>${B.bottom.count}개</b>. ${B.bottom.count ? `과거 ${b6.k}개 이상으로 새로 켜진 ${b6.n}번을 보면, 표본이 되는 ${shown(b6).length}개 기간 중 <b>${sigUp(b6).length}개</b>에서 구간이 비교 기준 위로 벗어났다.` : ''}
       ${verdict}</div>
-    <p class="note">표본이 적은 칸(횟수 10 미만)은 우연일 수 있다. 12개월 뒤 수익률은 아직 1년이 안 지난 최근 신호를 빼고 계산한다.</p>`;
+    <p class="note">${MU.evNote('KOSPI 수익률', B.rule)}</p>`;
 
   // 투기 온도계 (시장경보 건수) — build_alert.py
   const A = D.alert;

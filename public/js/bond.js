@@ -46,16 +46,20 @@ MU.page(async () => {
     const rows = [['미국', D.us], ['한국', D.kr]].filter(([, x]) => x);
     if (!rows.length) return hide('ev');
     const HZ = ['1개월', '3개월', '6개월'];
-    const cell = x => x.mean == null ? '<td class="muted">–</td><td class="muted">–</td>' : `<td class="${x.mean < x.base ? 'up' : 'down'}"><b>${pm(x.mean, 1, 'bp')}</b> <span class="small muted">내림 ${x.down}%</span></td><td class="muted">${pm(x.base, 1, 'bp')} <span class="small">내림 ${x.base_down}%</span></td>`;
+    // 금리는 내릴수록 채권에 좋다 → 평균이 기준보다 낮을 때 빨강. 구간이 기준을 벗어날 때만 색을 칠한다(규칙은 evstat.py)
+    const cell = x => (x.thin || x.mean == null ? `<td class="muted small">표본 부족<br>n=${x.n ?? 0}</td>` : `<td><b class="${x.sig ? (x.mean < x.base ? 'up' : 'down') : ''}">${pm(x.mean, 1, 'bp')}</b> <span class="small muted">내림 ${x.down}%</span><br><span class="small muted">${x.lo == null ? '' : `${pm(x.lo, 1, '')}~${pm(x.hi, 1, '')} · `}n=${x.n}</span></td>`)
+      + `<td class="muted">${pm(x.base, 1, 'bp')} <span class="small">내림 ${x.base_down}%</span></td>`;
     const body = rows.flatMap(([nm, X]) => X.evidence.map(e => `<tr><td><b>${esc(nm)}</b> ${esc(e.name)}</td><td>${e.n}</td>${HZ.map(h => cell(e[h])).join('')}<td class="small muted" style="text-align:left">${(e.dates || []).join(', ')}</td></tr>`)).join('');
     const kr = D.kr && D.kr.evidence, us = D.us && D.us.evidence;
-    const trend = kr && kr[0]['3개월'].mean > kr[0]['3개월'].base && kr[1]['3개월'].mean < kr[1]['3개월'].base;
+    const off = (e, up) => e && !e['3개월'].thin && e['3개월'].sig && (up ? e['3개월'].mean > e['3개월'].base : e['3개월'].mean < e['3개월'].base);      // 구간이 기준을 그쪽으로 벗어났나
+    const fearUp = kr && off(kr[0], true), greedDown = kr && off(kr[1], false);
+    const trend = fearUp || greedDown;
     $('ev').innerHTML = `<h2>과거 근거 — 공포·탐욕 뒤 10년 금리 ${use('타이밍')}</h2>
       <p class="sub">지수가 25 아래(공포)·75 위(탐욕)로 새로 들어간 날 뒤 1·3·6개월 동안 10년 금리가 평균 몇 bp 움직였나, 같은 기간 아무 날과 비교. 금리가 내리면 채권 가격이 오른다.</p>
       <div class="scroll-x"><table class="tbl"><thead><tr><th class="l">신호</th><th>횟수</th>${HZ.map(h => `<th>${h} 뒤</th><th>아무 날</th>`).join('')}<th class="l">최근 발생</th></tr></thead><tbody>${body}</tbody></table></div>
-      <div class="read">지금 읽으면 — ${trend ? '<b>한국은 거꾸로 잡는 신호가 아니다</b>: 공포 뒤에 금리가 더 오르고, 탐욕 뒤에 더 내렸다(추세가 이어지는 쪽). 공포 구간을 바로 매수 자리로 읽으면 안 된다' : '구간별 평균이 아무 날과 크게 다르지 않다 — 참고용'}.
-        ${us && us[0].n < 5 ? ` 미국 공포 구간은 ${us[0].n}번뿐이라 표본이 적다.` : ''}</div>
-      <p class="note">빨강 = 아무 날보다 금리가 더 내림(채권에 좋음), 파랑 = 더 오름. 20거래일 안의 반복은 한 번으로 센다. 지수는 그날까지의 값만 써서 계산했다. 미국은 2010년대 초부터, 한국은 국고채 자료가 있는 날부터.</p>`;
+      <div class="read">지금 읽으면 — ${trend ? `<b>한국은 거꾸로 잡는 신호가 아니다</b>: ${[fearUp ? '공포 뒤에 금리가 더 올랐고' : '', greedDown ? '탐욕 뒤에 금리가 더 내렸다' : ''].filter(Boolean).join(', ')}(3개월, 구간이 기준을 벗어남. 추세가 이어지는 쪽)${fearUp ? '' : '. 공포 뒤는 아무 날과 가르기 어렵다'}. 공포 구간을 바로 매수 자리로 읽으면 안 된다` : '구간이 아무 날 평균과 겹친다 — 참고용'}.
+        ${us && us[0].n < 10 ? ` 미국은 공포 ${us[0].n}번, 탐욕 ${us[1].n}번뿐이라 숫자를 내지 않는다.` : ''}</div>
+      <p class="note">새로 들어간 날의 다음 거래일부터 잰다. 보유 기간이 겹치는 사건은 빼고, 작은 글씨는 평균의 90% 구간과 사건 수다. 구간이 아무 날 평균을 벗어날 때만 색을 칠한다(빨강 = 금리가 더 내림, 채권에 좋음 / 파랑 = 더 오름). 사건이 10번 미만이면 숫자를 내지 않는다. 지수는 그날까지의 값만 써서 계산했고 CFTC 포지션은 공표된 날부터 쓴다. 미국은 2010년대 초부터, 한국은 국고채 자료가 있는 날부터.</p>`;
   })();
 
   // 미국 단기자금 표 (Fed Monitor 식)

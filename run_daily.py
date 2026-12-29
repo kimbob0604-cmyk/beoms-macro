@@ -33,7 +33,7 @@ def main():
     report.unlink(missing_ok=True)                # 중간에 죽으면 앞 실행 보고가 남지 않게
     bad = 0
     with log.open('a', encoding='utf-8') as f:
-        for name, cmd in [*jobs, ('build', ['build.py']), ('build_short', ['build_short.py']), ('build_sim', ['build_sim.py']), ('ledger', ['ledger.py'])]:   # build_short 는 build 뒤 (build 가 catalog 를 새로 쓴 뒤 바스켓 계열을 더한다). build_sim 과 ledger(판정 원장)는 실패해도 배포를 막지 않는다(gate.BUILDS 에 없다)
+        for name, cmd in [*jobs, ('build', ['build.py']), ('build_short', ['build_short.py']), ('build_sim', ['build_sim.py']), ('build_regime', ['build_regime.py']), ('ledger', ['ledger.py'])]:   # build_short 는 build 뒤 (build 가 catalog 를 새로 쓴 뒤 바스켓 계열을 더한다). build_sim 과 ledger(판정 원장)는 실패해도 배포를 막지 않는다(gate.BUILDS 에 없다)
             f.write(f'\n[{datetime.now():%H:%M:%S}] {name}\n')
             f.flush()
             if name == 'build':

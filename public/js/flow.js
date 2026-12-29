@@ -26,7 +26,7 @@ MU.page(async () => {
   MChart.line($('forced').querySelector('.ch'), { zero: true, series: [ser(C.series.forced_pct, '미수금 대비 반대매매 (%)'), kospi], dec: 1, decR: 0, height: 220 });
 
   // 과거 근거
-  const beat = e => ['1개월', '3개월', '6개월', '12개월'].filter(h => e[h].mean != null && e[h].mean > e[h].base).length;
+  const beat = e => ['1개월', '3개월', '6개월', '12개월'].filter(h => e[h].sig && e[h].mean > e[h].base).length;
   $('ev').innerHTML = `<h2>과거 근거 — 빚이 털린 뒤 KOSPI ${use('타이밍')}</h2><p class="sub">2011년 이후. "신용잔고가 급감하면 바닥"이라는 말이 실제로 맞았는지 본다.</p>
     ${MU.evidence([['신용잔고 5일 −3% 이하', C.ev_drop], ['반대매매 비중 5일 평균이 3년 상위 5%', C.ev_forced]])}
     <div class="read">지금 읽으면 — 신용잔고 급감은 네 기간 중 <b>${beat(C.ev_drop)}개</b>, 반대매매 급증은 <b>${beat(C.ev_forced)}개</b>에서만 아무 날보다 나았다 → ${beat(C.ev_drop) + beat(C.ev_forced) >= 6 ? '과거에는 잘 맞은 신호다' : '<b>이것 하나로 바닥이라고 보긴 어렵다.</b> 급감이 멎는지, 타이밍 탭의 다른 신호와 같이 켜지는지를 본다'}.</div>`;
@@ -73,7 +73,7 @@ MU.page(async () => {
       const up = x.trig.filter(t => !t.on).sort((a, b) => a.dist - b.dist)[0], dn = x.trig.filter(t => t.on).sort((a, b) => b.dist - a.dist)[0];
       return `<span class="muted">내일 종가 기준 — </span>${up ? `<b>${fmt(up.level, x.dec)}</b>(${pm(up.dist)}) 위로 올라서면 ${up.n}일 신호가 매수로 바뀐다` : '네 신호가 모두 매수다'}${dn ? `, <b>${fmt(dn.level, x.dec)}</b>(${pm(dn.dist)}) 아래로 내려가면 ${dn.n}일 신호가 매도로 바뀐다` : ' — 네 신호가 모두 매도라 더 팔 것이 없다'}`;
     };
-    const beat = e => ['1개월', '3개월', '6개월', '12개월'].filter(h => e[h].mean != null && e[h].mean > e[h].base).length;
+    const beat = e => ['1개월', '3개월', '6개월', '12개월'].filter(h => e[h].sig && e[h].mean > e[h].base).length;
     const cor = f => f.map(x => `${esc(x.name)} <b>${num(x.corr)}</b>`).join(' · ');
     $('cta').innerHTML = `<h2>CTA 추정 포지션 — 추세추종 모델 ${use('흐름')} ${asof(sp.date)}</h2>
       <p class="sub">CTA(추세추종 펀드)는 오르는 자산을 사고 내리는 자산을 판다. 자산마다 ${T.hz.join('·')}일 전 가격보다 높으면 +1, 낮으면 −1 을 주고 평균한 뒤, 변동성이 크면 크기를 줄인다(목표 ${T.target}% ÷ 60일 변동성, 최대 1배) → −100%(전부 매도) ~ +100%(전부 매수).</p>
