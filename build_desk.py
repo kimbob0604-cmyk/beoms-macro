@@ -312,7 +312,8 @@ def main():
         cv = curve(c)
         rates = None if cv is None else {'asof': cv['day'], 'curve': cv, 'path': path(c), 'auctions': auctions(c), 'calendar': calendar(c, date.today().isoformat()), 'nowcast': nowcast(c), 'surface': curve_surface(c)}
         v, e = vol(c), etf(c)
-        snap = None if v is None and e is None else {'asof': (v or e).get('day') or e['to'], 'vol': v, 'etf': e, 'surface': vix_surface(c)}
+        vs = vix_surface(c)                 # 스냅샷이 아직 없어도(첫 장 전, 뉴욕 장중) VIX 면은 있다 → 화면이 오류 대신 '아직 없음'을 보인다
+        snap = None if v is None and e is None and vs is None else {'asof': (v or {}).get('day') or (e or {}).get('to') or vs['d'][-1], 'vol': v, 'etf': e, 'surface': vs}
     except Exception as ex:
         for name in ('rates.json', 'snap.json'):
             (config.DATA / name).unlink(missing_ok=True)
@@ -321,7 +322,7 @@ def main():
         return 1
     a, b = write('rates.json', rates, now), write('snap.json', snap, now)
     msg = (f"곡선 {cv['day']}, 정책 경로 {'있음' if rates['path'] else '없음'}, 입찰 {rates['auctions']['n'] if rates['auctions'] else 0}건, 달력 {len(rates['calendar'])}건" if a else '금리 자료 없음') + \
-          (f" · 옵션 {snap['vol']['days'] if snap['vol'] else 0}일치, ETF {snap['etf']['days'] if snap['etf'] else 0}일치" if b else ' · 스냅샷 없음')
+          (f" · 옵션 {snap['vol']['days'] if snap['vol'] else 0}일치, ETF {snap['etf']['days'] if snap['etf'] else 0}일치" if b and (snap['vol'] or snap['etf']) else ' · 스냅샷 없음')
     store.log(c, 'build_desk', a or b, msg)
     print('build_desk:', msg)
     return 0 if a or b else 1

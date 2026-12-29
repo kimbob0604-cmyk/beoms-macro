@@ -35,7 +35,8 @@ MU.page(async () => {
     lead.push(mv.length ? `<p><b>자금 흐름.</b> 하루 새 가장 크게 움직인 곳: ${mv.map(r => `${esc(r.name)} ${pm(r.d1 / 1000, 2, '십억달러')}`).join(', ')}.</p>`
       : `<p><b>자금 흐름.</b> <span class="muted">오늘(${esc(md(E.to))}) 처음 떴다. 흐름은 이틀치가 쌓이는 다음 거래일부터 나온다.</span></p>`);
   }
-  $('lead').innerHTML = `<h2>지금 <span class="small muted">${esc(md(D.asof))} 마감 뒤 뜬 것</span></h2><div class="dk-lead">${lead.join('') || '<p class="muted">자료 없음</p>'}</div>
+  $('lead').innerHTML = !V && !E ? `<h2>지금</h2><div class="dk-wait">옵션 체인과 ETF 스냅샷을 아직 뜨지 못했다. 뉴욕 장이 끝난 뒤(한국 시각 아침 6시 이후) 첫 실행에서 뜬다. 아래 VIX 기간구조 면은 지금도 볼 수 있다.</div>`
+    : `<h2>지금 <span class="small muted">${esc(md(D.asof))} 마감 뒤 뜬 것</span></h2><div class="dk-lead">${lead.join('') || '<p class="muted">자료 없음</p>'}</div>
     ${V ? `<p class="note">옵션 체인 ${V.days}일치(${esc(md(V.from))}부터). 지난 값과 견주는 백분위는 60일치가 쌓인 뒤에 붙인다.</p>` : ''}`;
 
   // ── 만기 구조 ──
