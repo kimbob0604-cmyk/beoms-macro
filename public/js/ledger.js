@@ -100,6 +100,20 @@ MU.page(async () => {
     tr.after(det);
   });
 
+  // ── 새 형식 브리핑(세 층). 재료는 brief.py ──
+  let B = null;
+  try { B = await MU.get('brief.json', { quiet: true }); } catch (e) { B = null; }
+  if (!B) { $('brief-sub').textContent = ''; $('brief').innerHTML = '<p class="lg-empty">아직 만들어진 글이 없다.</p>'; }
+  else {
+    const KIND = { l1: '긴급', l2: '브리핑', l3: '주간' };
+    $('brief-sub').textContent = `긴급(하루 ${B.rule.cap}건 상한, 같은 주제 ${B.rule.rest}일 쉼, 평소의 ${B.rule.cut}배 넘는 움직임), 브리핑(${B.rule.l2.join(', ')}), 주간(${B.rule.l3}). ${B.tiers === 'me' ? '텔레그램으로도 나가고 있다.' : '지금은 화면에만 싣는다. 지금 형식과 견줘 보고 텔레그램으로 켠다.'}`;
+    const block = (title, text) => `<details class="lg-brief"${title.startsWith('지금') ? ' open' : ''}><summary>${esc(title)}</summary><pre class="lg-msg"></pre></details>`;
+    const parts = [['지금 보낸다면: 브리핑', B.preview.l2], ['지금 보낸다면: 주간', B.preview.l3], ...B.items.map(x => [`${when(x.at)} ${KIND[x.kind] || x.kind}`, x.text])];
+    const sc = h => { const s = B.score[h], by = Object.entries(s.by); return by.length ? by.map(([k, v]) => `${esc(SENT[k] || KIND[k] || k)} n=${v.n}: KOSPI ${pm(v.kospi)}, S&P500 ${pm(v.spx)}`).join(' · ') : `아직 ${h}거래일이 지난 알림이 없다(대기 ${s.waiting}건)`; };
+    $('brief').innerHTML = parts.map(([t, x]) => block(t, x)).join('') + `<p class="note">채점(보낸 날 수준 대비): 20일 뒤 ${sc('20')} / 60일 뒤 ${sc('60')}</p>`;
+    $('brief').querySelectorAll('pre').forEach((el, i) => { el.textContent = parts[i][1]; });
+  }
+
   // ── 고쳐진 값 ──
   $('rev').innerHTML = L.rev.length ? `<table class="tbl"><thead><tr><th class="l">계열</th><th>날짜</th><th>앞 값</th><th>새 값</th><th>차이</th><th>다시 본 때</th></tr></thead><tbody>${
     L.rev.map(r => { const d = r.old ? (r.new / r.old - 1) * 100 : null; return `<tr><td class="l">${esc(r.name)}</td><td>${esc(r.date.slice(2))}</td><td class="muted">${num(r.old, 4)}</td><td>${num(r.new, 4)}</td><td>${d == null ? '–' : `<span class="${MU.sgn(d)}">${d > 0 ? '+' : ''}${num(d, Math.abs(d) < 0.1 ? 3 : 2)}%</span>`}</td><td class="muted small">${esc(when(r.seen))}</td></tr>`; }).join('')

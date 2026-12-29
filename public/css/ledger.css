@@ -11,3 +11,5 @@
 .lg-kind { display: inline-block; border-radius: 6px; padding: 1px 7px; font-size: 12px; background: var(--chip); }
 #when { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--card); color: var(--text); font: inherit; }
 .lg-empty { color: var(--muted); padding: 10px 0; }
+
+.lg-brief { border-bottom: 1px solid var(--line); padding: 6px 0; } .lg-brief summary { cursor: pointer; font-weight: 600; font-size: 13px; } .lg-brief:last-of-type { border-bottom: 0; }

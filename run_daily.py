@@ -58,6 +58,9 @@ def main():
             print('알림: 배포 점검에 걸려 건너뜀')
         elif jobs:    # 알림(꺼져 있으면 아무것도 보내지 않는다)
             subprocess.run([sys.executable, 'alert.py'], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=600)   # 정기 보고는 차트 캡처로 1~2분
+            f.write(f'\n[{datetime.now():%H:%M:%S}] brief\n')
+            f.flush()
+            subprocess.run([sys.executable, 'brief.py'], cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=300)      # 세 층 글(기본은 화면에만, MACRO_TG_TIERS=me 면 본인에게도)
             f.write(f'\n[{datetime.now():%H:%M:%S}] chartbook\n')
             f.flush()
             subprocess.run([sys.executable, 'chartbook.py', 'auto'], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=600)   # 07시대 하루 한 번(야데니식 차트북)
