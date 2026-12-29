@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>금리 데스크 · Beom's Macro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/macro.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/nav.css">
+<link rel="stylesheet" href="css/desk.css">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<main>
+  <div class="page-head"><h1>금리 데스크</h1><p>돈값이 어디에 있고 시장이 어디로 갈 것으로 가격을 매겼는지. 곡선, 내재 정책금리 경로, 국채 입찰, 앞으로 3주 일정, 나우캐스트.</p></div>
+  <section class="card" id="lead" data-sk="card"></section>
+  <div class="grid2"><section class="card" id="curve" data-sk="card"></section><section class="card" id="path" data-sk="card"></section></div>
+  <section class="card" id="spreads"></section>
+  <section class="card" id="auctions"></section>
+  <div class="grid2"><section class="card" id="calendar"></section><section class="card" id="nowcast"></section></div>
+  <p class="foot" id="foot"></p>
+</main>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/mu.js"></script>
+<script src="js/rates.js"></script>
+</body>
+</html>
