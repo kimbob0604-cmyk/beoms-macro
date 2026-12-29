@@ -211,3 +211,7 @@ a.lnk { text-decoration: underline; text-underline-offset: 2px; }
 .ech-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
 .ech-box { width: 100%; height: 300px; }
 .warn-text { color: var(--warn); }
+
+/* 오늘 화면의 브리핑 칸 */
+.brief { list-style: none; margin: 4px 0 0; padding: 0; } .brief li { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.brief li:last-child { border-bottom: 0; } .brief li b { flex: 0 0 64px; color: var(--sub); font-weight: 700; } .brief li span { min-width: 0; }

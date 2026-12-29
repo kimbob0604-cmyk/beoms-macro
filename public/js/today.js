@@ -9,6 +9,16 @@ MU.page(async () => {
   // 늦은 지표 (수집 실패는 모든 화면 공통인 머리의 상태 표시·경고 띠가 알린다)
   document.getElementById('stale').innerHTML = S.stale.length ? `<div class="alert quiet">갱신이 늦은 지표 ${S.stale.length}개: ${S.stale.slice(0, 6).map(s => `${esc(s.name)} ${esc(s.asof)}`).join(', ')}${S.stale.length > 6 ? ' …' : ''}</div>` : '';
 
+  // 브리핑: 세 층 알림의 L2 글(brief.py)을 첫 화면에 그대로 싣는다. 없으면 칸을 숨긴다(다른 칸은 그대로 나온다)
+  MU.get('brief.json', { quiet: true }).then(B => {
+    const lines = String(B?.preview?.l2 || '').split('\n').filter(x => x.trim() && !/화면에서 보기/.test(x));
+    if (lines.length < 2) return;
+    const row = x => { const i = x.indexOf(': '); return i > 0 && i < 14 ? `<li><b>${esc(x.slice(0, i))}</b><span>${esc(x.slice(i + 2))}</span></li>` : `<li><span>${esc(x)}</span></li>`; };
+    const el = document.getElementById('brief');
+    el.innerHTML = `<h2>${esc(lines[0])} <span class="small muted">지금 보낸다면 이렇게 나간다 · <a href="ledger.html">원장에서 긴급과 주간 보기</a></span></h2><ul class="brief">${lines.slice(1).map(row).join('')}</ul>`;
+    el.hidden = false;
+  }).catch(() => {});
+
   // 매크로 점수 — build.py regime() 의 두 축을 그대로 보인다(합친 점수는 없다). 옛 today.json 에는 _w1 이 없을 수 있다
   const R = T.regime;
   const diff = (now, old) => {
