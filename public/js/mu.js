@@ -48,6 +48,47 @@ const MU = (() => {
     if (failed.size) UI.toast('다시 받지 못했다. 연결을 확인하고 한 번 더 눌러 달라.', { kind: 'error', key: 'retry' });
     else UI.toast(`다시 받았다${builtAt ? ` — 데이터 ${UI.when(builtAt)} 기준` : ''}`, { key: 'retry' });
   }
+  // 날짜 × 항목 × 수준의 면(3D)을 붙이는 칸. 기본은 접혀 있고, 누를 때만 three.js 와 surf3d.js 를 받는다. 가리킨 날의 값은 아래 2D 단면에서 읽는다.
+  // S = { d, cats, v, tint }, o = { unit: 색 값의 단위, lvl: 수준의 단위, what: 면이 답하는 질문, red: 붉은색의 뜻, blue: 푸른색의 뜻 }
+  function surf(id, title, S, o) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!S) { el.innerHTML = `<h2>${esc(title)}</h2><div class="dk-wait">자료 없음</div>`; return; }
+    const n = S.d.length, m = S.cats.length, flat = S.v.flat(), lo = Math.min(0, ...flat), hi = Math.max(...flat);
+    const slice = i => {      // 그날의 단면(2D): 지금과 견준다
+      const W = 520, H = 190, L = 38, R = 10, T = 10, B = 24, x = j => L + j / (m - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo || 1) * (H - T - B);
+      const path = row => row.map((v, j) => `${j ? 'L' : 'M'}${x(j).toFixed(1)},${y(v).toFixed(1)}`).join('');
+      return `<svg class="dk-chart" viewBox="0 0 ${W} ${H}" role="img">${[0.25, 0.5, 0.75, 1].map(k => { const v = lo + (hi - lo) * k; return `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 5}" y="${y(v) + 3}" text-anchor="end">${num(v, 1)}</text>`; }).join('')}
+        ${S.cats.map((c, j) => m > 6 && j % 2 ? '' : `<text class="ax" x="${x(j)}" y="${H - 7}" text-anchor="middle">${esc(c)}</text>`).join('')}
+        <path class="m1" d="${path(S.v[n - 1])}"/><path class="now" d="${path(S.v[i])}"/></svg>
+        <div class="dk-key"><span><i></i>${esc(S.d[i])}</span><span><i class="m1"></i>지금(${esc(md(S.d[n - 1]))})</span><span class="${S.tint[i] > 0 ? 'down' : 'muted'}">${S.tint[i] == null ? '' : S.tint[i] > 0 ? esc(o.red) : esc(o.blue)} ${S.tint[i] == null ? '' : pm(-S.tint[i], 2, o.unit)}</span></div>`;
+    };
+    el.innerHTML = `<h2>${esc(title)} <span class="small muted">${esc(S.d[0].slice(0, 4))}년부터 ${n}점</span></h2>
+      <p class="sub">${esc(o.what)} 가로 = 시간(왼쪽이 옛날), 깊이 = ${esc(S.cats[0])} → ${esc(S.cats[m - 1])}, 높이 = 수준. 붉은 면 = ${esc(o.red)}, 푸른 면 = ${esc(o.blue)}.</p>
+      <div class="frow"><button type="button" class="btn" data-go>3D 로 보기</button><span class="seg" data-cams hidden><button type="button" data-c="front" class="on">비스듬히</button><button type="button" data-c="top">위에서</button><button type="button" data-c="side">끝에서</button></span><span class="small muted" data-msg></span></div>
+      <div class="s3-grid"><div class="s3-view" hidden><div class="s3-labels" aria-hidden="true"></div></div><div class="s3-side"><div data-slice>${slice(n - 1)}</div><p class="note">면 위를 가리키면 그날의 단면이 여기에 나온다. 값은 여기서 읽는다. 3D 를 켜지 않으면 받는 것이 없다.</p></div></div>`;
+    const q = sel => el.querySelector(sel), view = q('.s3-view'), cams = q('[data-cams]');
+    let V = null;
+    q('[data-go]').onclick = async () => {
+      if (V) return;
+      q('[data-msg]').textContent = '3D 모듈을 받는 중';
+      view.hidden = false;
+      try {
+        const mod = await import(document.getElementById('surf3d').href);
+        V = mod.create({ view, labels: q('.s3-labels'), onPick: i => { q('[data-slice]').innerHTML = slice(i); }, onCam: name => cams.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === name)) });
+        V.build({ ...S, lvl: o.lvl });
+        cams.hidden = false;
+        q('[data-go]').hidden = true;
+        q('[data-msg]').textContent = '끌면 돌고, 그림을 한 번 누른 뒤 휠로 확대한다';
+      } catch (e) {
+        console.warn('3D 를 그릴 수 없다:', e);
+        view.hidden = true;
+        q('[data-msg]').textContent = '이 기기에서는 3D 를 그릴 수 없다. 아래 단면만 보인다.';
+      }
+    };
+    cams.onclick = e => { const b = e.target.closest('button'); if (b && V) V.setCam(b.dataset.c); };
+  }
+
   // 열어 둔 화면이 스스로 바뀌게: 3분마다 빌드 시각만 보고, 새 빌드가 올라왔으면 화면 함수를 다시 부른다.
   // 가려진 탭, 방금 만진 화면(45초), 글자를 넣는 중인 화면은 건드리지 않고 다음 차례에 다시 본다. 3D 처럼 다시 그리면 손해인 화면은 MU.auto(false) 로 끄고 알림만 띄운다.
   async function autoCheck() {
@@ -227,5 +268,5 @@ const MU = (() => {
   const pos = p => p == null ? '' : `<span class="pos" title="52주 위치 ${p}%"><i style="left:${p}%"></i></span>`;
   // 받기 실패는 get 이 이미 적어 둔다. 그 밖(그리다 멈춤)은 여기서 상태 표시·띠에 올린다
   const fail = e => { console.error(e); if (!e.shown) failed.set('화면', `화면을 그리다 멈췄다: ${e.message}`); paint(); };
-  return { md, page, shell, built, auto, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
+  return { md, page, shell, built, auto, surf, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
 })();

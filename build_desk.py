@@ -76,6 +76,39 @@ def curve(c):
     return {'day': day, 'marks': marks, 'tenors': tenors, 'spreads': spreads, 'from': R['10y'][0][0]}
 
 
+# ── 3D 면의 재료: 날짜 × 항목 × 수준 ──
+def surface(c, keys, names, tint, start, every=5):
+    """keys 의 계열을 같은 날짜에 맞춰 every 거래일마다 한 줄씩. 빈 칸은 그날 가장 가까운 항목 값으로 메운다(면에 구멍이 나지 않게, filled 에 센다).
+    tint(값 목록) → 그날의 색 값(+ 면 붉게). 값이 모자라면 None"""
+    D = [dict(series(c, k, start)) for k in keys]
+    days = sorted(set().union(*[set(d) for d in D]))
+    rows, dates, tints, filled = [], [], [], 0
+    for day in days[::-1][::every][::-1]:                 # 마지막 날이 꼭 들어가게 뒤에서부터 센다
+        raw = [d.get(day) for d in D]
+        have = [i for i, v in enumerate(raw) if v is not None]
+        if len(have) < max(2, len(keys) // 2):
+            continue
+        row = [raw[i] if raw[i] is not None else raw[min(have, key=lambda j: abs(j - i))] for i in range(len(keys))]
+        filled += len(keys) - len(have)
+        dates.append(day)
+        rows.append([round(v, 2) for v in row])
+        t = tint(raw)
+        tints.append(None if t is None else round(t, 2))
+    return {'d': dates, 'cats': names, 'v': rows, 'tint': tints, 'filled': filled} if len(rows) >= 30 else None
+
+
+def curve_surface(c):
+    i2, i10 = [k for _, k, _ in TENORS].index('2y'), [k for _, k, _ in TENORS].index('10y')
+    return surface(c, [f'curve:{k}' for _, k, _ in TENORS], [nm for _, _, nm in TENORS], lambda r: None if r[i2] is None or r[i10] is None else r[i2] - r[i10], '2005-01-01')
+
+
+VIX_TERM = [('vol:vix9d', '9일'), ('px:vix', '30일'), ('vol:vix3m', '3개월'), ('vol:vix6m', '6개월')]
+
+
+def vix_surface(c):
+    return surface(c, [k for k, _ in VIX_TERM], [n for _, n in VIX_TERM], lambda r: None if r[1] is None or r[2] is None else r[1] - r[2], '2011-01-01', every=3)
+
+
 # ── 내재 정책금리 경로 ──
 def ym_add(ym, k):
     y, m = int(ym[:4]), int(ym[5:7])
@@ -277,9 +310,9 @@ def main():
     now = os.environ.get('MACRO_BUILT') or datetime.now().strftime('%Y-%m-%d %H:%M')
     try:
         cv = curve(c)
-        rates = None if cv is None else {'asof': cv['day'], 'curve': cv, 'path': path(c), 'auctions': auctions(c), 'calendar': calendar(c, date.today().isoformat()), 'nowcast': nowcast(c)}
+        rates = None if cv is None else {'asof': cv['day'], 'curve': cv, 'path': path(c), 'auctions': auctions(c), 'calendar': calendar(c, date.today().isoformat()), 'nowcast': nowcast(c), 'surface': curve_surface(c)}
         v, e = vol(c), etf(c)
-        snap = None if v is None and e is None else {'asof': (v or e).get('day') or e['to'], 'vol': v, 'etf': e}
+        snap = None if v is None and e is None else {'asof': (v or e).get('day') or e['to'], 'vol': v, 'etf': e, 'surface': vix_surface(c)}
     except Exception as ex:
         for name in ('rates.json', 'snap.json'):
             (config.DATA / name).unlink(missing_ok=True)

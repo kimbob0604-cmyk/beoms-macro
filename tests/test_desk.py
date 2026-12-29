@@ -134,6 +134,20 @@ class Build(unittest.TestCase):
         self.assertAlmostEqual(last['btc_avg'], 2.15)                          # 자기 자신은 평균에 넣지 않는다
         self.assertIsNone(A['coupon'][-1]['btc_avg'])                          # 앞선 것이 3건이 안 되면 평균 없음
 
+    def test_surface_fills_holes_and_keeps_last_day(self):
+        days = pd.bdate_range('2026-01-01', '2026-12-28').strftime('%Y-%m-%d')
+        self.put('a', [(d, 1.0) for d in days])
+        self.put('b', [(d, 2.0) for d in days[:-1]])                           # 마지막 날 값이 없다
+        self.put('c', [(d, 3.0) for d in days])
+        S = build_desk.surface(self.c, ['a', 'b', 'c'], ['가', '나', '다'], lambda r: None if r[1] is None else r[0] - r[2], '2026-01-01', every=5)
+        self.assertEqual(S['d'][-1], days[-1])                                 # 뒤에서부터 세어 마지막 날이 꼭 들어간다
+        self.assertEqual(S['v'][-1], [1.0, 1.0, 3.0])                          # 빈 칸은 가까운 항목 값으로 메운다(같은 거리면 앞쪽)
+        self.assertEqual(S['filled'], 1)
+        self.assertIsNone(S['tint'][-1])                                       # 메운 값으로 색을 정하지 않는다
+        self.assertEqual(S['tint'][0], -2.0)
+        self.assertTrue(all(len(r) == 3 for r in S['v']))
+        self.assertIsNone(build_desk.surface(self.c, ['a'], ['가'], lambda r: 0, '2026-12-01'))      # 30줄이 안 되면 면을 만들지 않는다
+
     def test_empty_db_gives_none_not_zero(self):
         self.assertIsNone(build_desk.curve(self.c))
         self.assertIsNone(build_desk.path(self.c))

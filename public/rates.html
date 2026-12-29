@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/nav.css">
 <link rel="stylesheet" href="css/desk.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three-0.180.0/build/three.module.min.js", "three/addons/": "./vendor/three-0.180.0/jsm/" } }</script>
 <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -17,10 +18,12 @@
   <section class="card" id="lead" data-sk="card"></section>
   <div class="grid2"><section class="card" id="curve" data-sk="card"></section><section class="card" id="path" data-sk="card"></section></div>
   <section class="card" id="spreads"></section>
+  <section class="card" id="surf"></section>
   <section class="card" id="auctions"></section>
   <div class="grid2"><section class="card" id="calendar"></section><section class="card" id="nowcast"></section></div>
   <p class="foot" id="foot"></p>
 </main>
+<a id="surf3d" href="js/surf3d.js" hidden></a>
 <script src="js/ui.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/mu.js"></script>

@@ -44,6 +44,8 @@ MU.page(async () => {
     <div class="scroll-x"><table class="tbl"><thead><tr><th>만기</th><th>남은 날</th><th>등가격</th><th>풋 90%</th><th>풋 95%</th><th>콜 105%</th><th>기울기</th><th>풋÷콜 미결제</th></tr></thead>
     <tbody>${s.terms.map(r => `<tr><td>${esc(md(r.expiry))}</td><td>${r.days}</td><td class="b">${v1(r.atm)}</td><td>${v1(r.put90)}</td><td>${v1(r.put95)}</td><td>${v1(r.call105)}</td><td>${r.skew == null ? '–' : pm(r.skew, 1, '')}</td><td>${r.pc_oi == null ? '–' : num(r.pc_oi)}</td></tr>`).join('')}</tbody></table></div></div></section>`).join('');
 
+  MU.surf('surf', '변동성 기간구조 면 (VIX)', D.surface, { unit: 'pt', what: '기간구조가 언제 뒤집혔고 얼마나 깊었나.', red: '뒤집힘(30일 > 3개월)', blue: '평소(3개월 > 30일)' });
+
   // ── ETF 흐름 ──
   const flow = v => v == null ? '<span class="muted">–</span>' : `<span class="${MU.sgn(v)}">${pm(v / 1000, 2, '')}</span>`;
   $('etf').innerHTML = !E ? '<h2>ETF 자금 흐름</h2><div class="dk-wait">자료 없음 — 발행주식수를 아직 뜨지 못했다</div>' : `<h2>ETF 자금 흐름 <span class="small muted">${E.days}일치, ${esc(md(E.from))}부터</span></h2>

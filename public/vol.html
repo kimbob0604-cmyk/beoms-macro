@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/nav.css">
 <link rel="stylesheet" href="css/desk.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three-0.180.0/build/three.module.min.js", "three/addons/": "./vendor/three-0.180.0/jsm/" } }</script>
 <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -16,10 +17,12 @@
   <div class="page-head"><h1>변동성·자금흐름</h1><p>옵션 시장이 매긴 만기별 변동성과 하락 쪽 기울기, 그리고 ETF 발행주식수로 본 돈의 드나듦. 둘 다 과거를 받을 곳이 없어 매일 한 장씩 떠서 쌓는다.</p></div>
   <section class="card" id="lead" data-sk="card"></section>
   <div id="terms"></div>
+  <section class="card" id="surf"></section>
   <section class="card" id="etf"></section>
   <section class="card"><h2>읽는 법</h2><div id="how" class="small"></div></section>
   <p class="foot" id="foot"></p>
 </main>
+<a id="surf3d" href="js/surf3d.js" hidden></a>
 <script src="js/ui.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/mu.js"></script>

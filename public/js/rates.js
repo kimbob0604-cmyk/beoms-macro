@@ -109,5 +109,7 @@ MU.page(async () => {
       <p class="note">물가는 클리블랜드 연은이 매일 고쳐 내는 추정(유가와 휘발유값에 민감하다), GDP 는 애틀랜타 연은 GDPNow. 발표 전까지 매일 바뀌므로 그날 값을 쌓아 둔다. 뉴욕 연은 나우캐스트는 받을 주소를 찾지 못했다.</p>`;
   });
 
+  card('surf', '수익률 곡선 면', () => MU.surf('surf', '수익률 곡선 면', D.surface, { unit: '%p', lvl: '%', what: '곡선 전체가 언제 들렸고 언제 역전됐다가 풀렸나.', red: '역전(2년 > 10년)', blue: '정상(10년 > 2년)' }));
+
   $('foot').textContent = `곡선 ${C.day} · 선물 ${P ? P.day : '없음'} · build_desk.py`;
 });
