@@ -48,6 +48,23 @@ class Parse(unittest.TestCase):
         got = collect_rates.parse_nowcast([chart('2026:Q4', ['09/30', '10/01', '12/21'], ['1', '4.2', '3.5'])], 'quarter')
         self.assertEqual(got, {'CPI Inflation': [('2026-10-01', 4.2), ('2026-12-21', 3.5)]})
 
+    def test_curve_falls_back_to_fred_only_with_env_key(self):
+        import os
+        from unittest import mock
+        c = sqlite3.connect(':memory:')
+        c.executescript(store.SCHEMA)
+        rows = {col: [('2026-12-28', 4.0 + i / 10)] for i, col in enumerate(collect_rates.FRED_DGS)}
+        with mock.patch.object(collect_rates, 'curve_treasury', side_effect=ConnectionError('막힘')), mock.patch.object(collect_rates, 'curve_fred', return_value=rows) as fred:
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop('FRED_KEY', None)
+                with self.assertRaises(ConnectionError):                       # 열쇠가 없으면 그대로 실패(.env 는 읽지 않는다)
+                    collect_rates.curve(c, False)
+            with mock.patch.dict(os.environ, {'FRED_KEY': 'k'}):
+                self.assertEqual(collect_rates.curve(c, False), 11)
+            fred.assert_called_once()
+        self.assertEqual(c.execute("SELECT value FROM series WHERE key='curve:10y'").fetchone()[0], 4.8)
+        self.assertIn('FRED', c.execute("SELECT source FROM meta WHERE key='curve:10y'").fetchone()[0])
+
     def test_expiry_pick_and_chain_rows(self):
         day = date(2026, 12, 29)
         ex = ['2026-12-29', '2026-12-31', '2027-01-05', '2027-01-29', '2027-03-31', '2027-12-17']

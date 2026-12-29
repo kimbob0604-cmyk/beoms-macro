@@ -17,6 +17,7 @@ import store
 SYMS = ('SPY', 'QQQ')
 TARGET_DAYS = (2, 7, 14, 30, 45, 60, 90, 120, 180, 270, 365)      # 이 잔존일수에 가장 가까운 만기를 하나씩
 WING = 0.25
+TRIES = 3                     # 한 거래일에 해 보는 횟수
 NEAR = 0.10                   # 이 안쪽은 행사가를 전부, 바깥은 5 단위만
 ETFS = {'SPY': 'S&P500', 'QQQ': '나스닥100', 'IWM': '러셀2000', 'EEM': '신흥국', 'EWY': '한국', 'EFA': '선진국(미국 제외)', 'FXI': '중국 대형주', 'SMH': '반도체', 'XLK': '기술', 'XLF': '금융',
         'HYG': '하이일드', 'LQD': '우량 회사채', 'TLT': '미 국채 20년+', 'IEF': '미 국채 7~10년', 'BKLN': '레버리지론', 'GLD': '금', 'DBC': '원자재', 'RSP': 'S&P500 동일가중'}
@@ -115,6 +116,9 @@ def due(c, day):
         return True
     if (c.execute("SELECT v FROM kv WHERE k='snap_day'").fetchone() or [None])[0] == day:
         return False
+    tries = (c.execute("SELECT v FROM kv WHERE k='snap_try'").fetchone() or [''])[0]
+    if tries.startswith(f'{day}|') and int(tries.split('|')[1]) >= TRIES:          # 그날 것을 세 번 해 보고 안 되면 그만둔다(30분마다 두드리지 않게)
+        return False
     h = (datetime.utcnow() - timedelta(hours=5)).hour          # 뉴욕 시각(겨울 기준, 한 시간 오차는 상관없다)
     return not (9 <= h < 17) or date.fromisoformat(day) < (datetime.utcnow() - timedelta(hours=5)).date()
 
@@ -130,6 +134,9 @@ def main():
     if not due(c, day):
         print(f'snap: 건너뜀 — {day} 것은 이미 떴거나 장중이다')
         return 0
+    tries = (c.execute("SELECT v FROM kv WHERE k='snap_try'").fetchone() or [''])[0]
+    c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)', ('snap_try', f"{day}|{int(tries.split('|')[1]) + 1 if tries.startswith(f'{day}|') else 1}"))
+    c.commit()
     msg, ok = [], True
     for name, fn in (('options', options), ('etf', etfs)):
         try:

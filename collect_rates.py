@@ -81,9 +81,10 @@ def parse_curve(text):
     return out
 
 
-def curve(c, full):
-    this = date.today().year
-    years = range(2005, this + 1) if full or have(c, 'curve:10y') < 250 else ([this - 1, this] if date.today().month == 1 else [this])
+FRED_DGS = {'1 Mo': 'DGS1MO', '3 Mo': 'DGS3MO', '6 Mo': 'DGS6MO', '1 Yr': 'DGS1', '2 Yr': 'DGS2', '3 Yr': 'DGS3', '5 Yr': 'DGS5', '7 Yr': 'DGS7', '10 Yr': 'DGS10', '20 Yr': 'DGS20', '30 Yr': 'DGS30'}
+
+
+def curve_treasury(years):
     got = {col: [] for col, _, _ in TENORS}
     for y in years:
         text = get(TSY.format(y=y), {'type': 'daily_treasury_yield_curve', 'field_tdr_date_value': y, 'page': '', '_format': 'csv'}, kind='text')
@@ -91,11 +92,34 @@ def curve(c, full):
             got[col] += rows
         if len(years) > 2:
             time.sleep(0.4)
-    if not got['10 Yr']:
-        raise ValueError('곡선 자료가 비어 있다')
+    return got
+
+
+def curve_fred(key, start):
+    """재무부 사이트가 막힐 때의 예비: 같은 숫자를 FRED(DGS 계열)에서 받는다. 환경변수 열쇠가 있을 때만"""
+    import collect_fred
+    return {col: collect_fred.fetch(key, sid, start) for col, sid in FRED_DGS.items()}
+
+
+def curve(c, full):
+    this = date.today().year
+    years = range(2005, this + 1) if full or have(c, 'curve:10y') < 250 else ([this - 1, this] if date.today().month == 1 else [this])
+    src = '미 재무부 Daily Treasury Par Yield Curve'
+    try:
+        got = curve_treasury(years)
+        if not got['10 Yr']:
+            raise ValueError('곡선 자료가 비어 있다')
+    except Exception as e:
+        key = os.environ.get('FRED_KEY')
+        if not key:
+            raise
+        print(f'rates: 재무부 곡선을 받지 못해 FRED 로 받는다 ({type(e).__name__}: {str(e)[:80]})')
+        got, src = curve_fred(key, f'{min(years)}-01-01'), 'FRED (DGS, 재무부 곡선과 같은 숫자)'
+        if not got['10 Yr']:
+            raise ValueError('곡선 자료가 비어 있다 (FRED)')
     n = 0
     for col, key, nm in TENORS:
-        n += store.put(c, f'curve:{key}', sorted(got[col]), name=f'미 국채 {nm} (재무부 곡선)', grp='금리', unit='%', source='미 재무부 Daily Treasury Par Yield Curve', freq='매일', use='비중', diff=1, dec=2)
+        n += store.put(c, f'curve:{key}', sorted(got[col]), name=f'미 국채 {nm} (재무부 곡선)', grp='금리', unit='%', source=src, freq='매일', use='비중', diff=1, dec=2)
     return n
 
 
@@ -268,8 +292,7 @@ def main():
             c.rollback()
             store.log(c, f'rates.{name}', False, f'{type(e).__name__}: {str(e)[:160]}')
             msg.append(f'{name} 실패({type(e).__name__}: {str(e)[:60]})')
-    if ok:
-        c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)', ('rates_at', datetime.now().strftime('%Y-%m-%d %H:%M')))
+    c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)', ('rates_at', datetime.now().strftime('%Y-%m-%d %H:%M')))      # 실패해도 차례를 쓴 것으로 친다(막힌 곳을 30분마다 두드리지 않게). 3시간 뒤에 다시 받는다
     c.commit()
     print('rates:', ' · '.join(msg))
     return 0 if ok else 1
