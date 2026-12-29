@@ -119,7 +119,7 @@ def twse(c):
     c.execute('CREATE TABLE IF NOT EXISTS ref_done (src TEXT, date TEXT, PRIMARY KEY (src, date))')
     done = {(s, d) for s, d in c.execute('SELECT src, date FROM ref_done')}
     meta = dict(grp='대만 수급', source='대만증권거래소(TWSE)', use='흐름', diff=0, dec=0, unit='억 대만달러')
-    n, calls = 0, 0
+    n, calls, stop = 0, 0, None
     today = date.today()
     # 일별: 최근 1년 중 안 받은 평일(오늘 것은 장 마감 뒤인 15시 뒤에만), 최근 날짜부터 한 번에 최대 25일
     days = [today - timedelta(days=i) for i in range(0 if datetime.now().hour >= 15 else 1, 370)]
@@ -128,6 +128,7 @@ def twse(c):
             r = _twse('day', d)
         except Exception as e:
             print(f'  twse: 일별 멈춤 — {e}')
+            stop = e
             break
         calls += 1
         if r and r[0] is not None:
@@ -148,6 +149,7 @@ def twse(c):
             r = _twse('month', m)
         except Exception as e:
             print(f'  twse: 월별 멈춤 — {e}')
+            stop = e
             break
         calls += 1
         if r and r[0] is not None:
@@ -157,6 +159,8 @@ def twse(c):
         time.sleep(PAUSE)
     c.commit()
     print(f'  twse: 부른 횟수 {calls}')
+    if stop and not n:       # 하나도 못 받고 멈췄을 때만 실패. 새 값이 없는 날(월초, 휴장)의 0행은 정상이다
+        raise stop
     return n
 
 
@@ -200,9 +204,28 @@ def ex_semi(c):
     return n
 
 
+QUIET = {'ref.twse'}      # 0행이어도 정상인 것(새 값이 없는 날이 있다). 막히면 twse() 가 예외를 낸다
+
+
+def retry_twse(c):
+    """마지막 TWSE 수집이 막혔으면 차례(07·19시)를 기다리지 않고 다시 받는다 — 한 번 막히면 실패 표시가 12시간 남던 것(2026-12-29)"""
+    last = c.execute("SELECT ok FROM runlog WHERE job='ref.twse' ORDER BY at DESC, rowid DESC LIMIT 1").fetchone()
+    if not last or last[0]:
+        return
+    try:
+        n = twse(c)
+        c.commit()
+        store.log(c, 'ref.twse', True, f'{n}행 (막힌 뒤 다시 받음)')
+        print(f'ref: 차례 밖 — 막혔던 TWSE 를 다시 받음 {n}행')
+    except Exception as e:
+        store.log(c, 'ref.twse', False, f'{type(e).__name__}: {e}')
+        print(f'ref: TWSE 다시 받기 실패 {type(e).__name__}: {str(e)[:80]}')
+
+
 def main():
     c = store.connect()
     if '--force' not in sys.argv and not slot.due(c, 'ref'):
+        retry_twse(c)
         # ⑤ 반도체 5종목 뺀 지수는 밖에 부르지 않고 kr_px 로 계산만 한다 → 차례와 상관없이 kr_px 에 새 날짜가 들어오면 바로 다시 센다
         # (07시 차례는 KRX 전일 일봉(08시쯤)보다 먼저 돌아 하루가 늦게 나오던 것, 2026-12-01)
         px = c.execute('SELECT max(date) FROM kr_px').fetchone()[0]
@@ -225,7 +248,7 @@ def main():
         try:
             n = fn(c)
             c.commit()
-            store.log(c, name, n > 0, f'{n}행')
+            store.log(c, name, n > 0 or name in QUIET, f'{n}행')
             out.append(f'{name} {n}')
         except Exception as e:
             store.log(c, name, False, f'{type(e).__name__}: {e}')
