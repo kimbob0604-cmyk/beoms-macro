@@ -1,6 +1,7 @@
 // 페어 겹쳐 보기: 두 계열을 이중 축으로 겹치고 상관·선행후행·괴리를 계산한다. 지수 9개 주간 상관 히트맵, 닮은 지표 찾기.
 MU.page(async () => {
   MU.shell('pair');
+  MU.auto(false);          // 고른 것과 그림을 잃지 않게: 새 데이터가 와도 스스로 다시 그리지 않고 알림만 띄운다
   const { num, esc } = MU;
   let CAT;
   try { CAT = await MU.get('catalog.json'); } catch (e) { return MU.fail(e); }

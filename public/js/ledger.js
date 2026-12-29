@@ -1,6 +1,7 @@
 // 원장: 판정 원장(바뀐 것만 쌓인 줄)을 시각순으로 되감아 그때 화면 판정을 보여 준다. 보낸 알림과 고쳐진 값도 같이.
 MU.page(async () => {
   MU.shell('ledger');
+  MU.auto(false);          // 고른 것과 그림을 잃지 않게: 새 데이터가 와도 스스로 다시 그리지 않고 알림만 띄운다
   const { num, esc } = MU;
   let L;
   try { L = await MU.get('ledger.json'); } catch (e) { return MU.fail(e); }

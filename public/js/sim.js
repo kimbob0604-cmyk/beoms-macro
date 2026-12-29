@@ -393,6 +393,7 @@
 
   MU.page(async () => {
     MU.shell('sim');
+    MU.auto(false);          // 고른 것과 그림을 잃지 않게: 새 데이터가 와도 스스로 다시 그리지 않고 알림만 띄운다
     let D, K;
     try { [D, K] = await Promise.all([MU.get('sim.json'), MU.get('sim_knn.json')]); } catch (e) { if (!R) { $('empty').hidden = false; $('empty').textContent = '자료를 받지 못했다.'; } return MU.fail(e); }      // 이미 그린 것이 있으면 그대로 둔다
     MU.built(D.built);

@@ -7,6 +7,8 @@ const MU = (() => {
   const failed = new Map();     // 파일 → 까닭 (받지 못함, 그리다 멈춤)
   const pages = [];             // 화면을 그리는 함수들 — '다시 받기'가 새로고침 없이 다시 부른다
   let running = 0, pending = 0, tries = 0, builtAt = '', status = null, health = null;
+  let touched = 0, autoOn = true;            // 열어 둔 화면 스스로 바꾸기 (아래 autoCheck)
+  const AUTO_MS = 180000, QUIET_MS = 45000;
 
   // 지금도 실패 상태인 수집만. run_daily.py 는 실패를 'vol' 처럼 묶음 이름으로, 수집기는 성공을 'vol.cboe' 처럼 하위 이름으로 적어
   // 묶음 이름의 옛 실패가 마지막 기록으로 남는다 → 그 뒤에 하위 이름의 성공이 있으면 풀린 것으로 본다
@@ -46,6 +48,23 @@ const MU = (() => {
     if (failed.size) UI.toast('다시 받지 못했다. 연결을 확인하고 한 번 더 눌러 달라.', { kind: 'error', key: 'retry' });
     else UI.toast(`다시 받았다${builtAt ? ` — 데이터 ${UI.when(builtAt)} 기준` : ''}`, { key: 'retry' });
   }
+  // 열어 둔 화면이 스스로 바뀌게: 3분마다 빌드 시각만 보고, 새 빌드가 올라왔으면 화면 함수를 다시 부른다.
+  // 가려진 탭, 방금 만진 화면(45초), 글자를 넣는 중인 화면은 건드리지 않고 다음 차례에 다시 본다. 3D 처럼 다시 그리면 손해인 화면은 MU.auto(false) 로 끄고 알림만 띄운다.
+  async function autoCheck() {
+    if (document.hidden || running || pending || failed.size || !status?.built) return;
+    let s;
+    try { s = await get('status.json', { quiet: true }); } catch (e) { return; }
+    if (!s?.built || s.built <= status.built) return;
+    if (!autoOn) { status = s; paint(); return UI.toast(`새 데이터가 올라왔다(${UI.when(s.built)}). 다시 받기를 누르면 바뀐다.`, { key: 'auto' }); }
+    if (Date.now() - touched < QUIET_MS || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+    const y = scrollY;
+    status = s;
+    await Promise.all(pages.map(run));
+    scrollTo(0, y);
+    paint();
+    if (!failed.size) UI.toast(`새 데이터로 바꿨다 — ${UI.when(s.built)} 기준`, { key: 'auto' });
+  }
+  const auto = on => { autoOn = !!on; };
   // 표가 좁은 화면에서 쪽 전체를 밀지 않게, 감싸지 않은 표는 가로 스크롤 상자에 넣는다
   const wrapTables = root => {
     for (const t of root.matches?.('table.tbl') ? [root] : root.querySelectorAll('table.tbl')) {
@@ -81,6 +100,9 @@ const MU = (() => {
     health = UI.health({ place: badge => h.querySelector('.top-state').appendChild(badge), bannerIn: document.querySelector('main'), onRetry: retry });
     loadStatus();
     setInterval(paint, 60000);      // 오래 열어 둔 화면도 '주의'나 '오류'로 바뀌게
+    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { touched = Date.now(); }, { passive: true, capture: true });
+    setInterval(autoCheck, AUTO_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) autoCheck(); });      // 다른 탭에 있다 돌아오면 바로 본다
     paint();
   }
   const built = t => { if (t) builtAt = t; paint(); };
@@ -205,5 +227,5 @@ const MU = (() => {
   const pos = p => p == null ? '' : `<span class="pos" title="52주 위치 ${p}%"><i style="left:${p}%"></i></span>`;
   // 받기 실패는 get 이 이미 적어 둔다. 그 밖(그리다 멈춤)은 여기서 상태 표시·띠에 올린다
   const fail = e => { console.error(e); if (!e.shown) failed.set('화면', `화면을 그리다 멈췄다: ${e.message}`); paint(); };
-  return { md, page, shell, built, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
+  return { md, page, shell, built, auto, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
 })();

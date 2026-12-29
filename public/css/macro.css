@@ -51,7 +51,7 @@ p { margin: 0; } h1, h2, h3 { margin: 0; }
 .icon-btn { background: var(--card); border: 1px solid var(--line); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; }
 select, input[type="search"], input[type="text"] { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; height: 34px; }
 
-main { max-width: 1280px; margin: 0 auto; padding: 18px 40px 40px; }
+main { max-width: 1680px; margin: 0 auto; padding: 18px 40px 40px; }      /* 2026-12-30: 1280 → 1680. 넓은 화면에서 표와 카드가 더 들어가게 */
 .page-head { margin-bottom: 14px; } .page-head h1 { font-size: 22px; letter-spacing: -0.02em; } .page-head p { color: var(--sub); margin-top: 2px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 14px; min-width: 0; }
 .card > h2 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
