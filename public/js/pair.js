@@ -34,11 +34,13 @@ MU.page(async () => {
     for (let i = 0; i < n; i++) { const a = x[i] - mx, b = y[i] - my; sxy += a * b; sxx += a * a; syy += b * b; }
     return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
   }
-  const ret = v => v.slice(1).map((x, i) => x / v[i] - 1);
+  // 변화: 값이 늘 양수인 계열(가격, 지수)은 수익률, 0 이하가 나오는 계열(z 점수, 순포지션, 베이시스, 스프레드)은 차이. 음수가 정상인 계열을 버리지 않는다
+  const signed = v => v.some(x => x <= 0);
+  const ret = (v, diff = signed(v)) => v.slice(1).map((x, i) => diff ? x - v[i] : x / v[i] - 1);
   function align(A, B, n) {      // 같은 날짜에 둘 다 값이 있는 날만
     const mb = new Map(B.d.map((d, i) => [d, B.v[i]]));
     const d = [], a = [], b = [];
-    A.d.forEach((x, i) => { const y = mb.get(x); if (y != null && A.v[i] != null && A.v[i] > 0 && y > 0) { d.push(x); a.push(A.v[i]); b.push(y); } });
+    A.d.forEach((x, i) => { const y = mb.get(x); if (y != null && A.v[i] != null) { d.push(x); a.push(A.v[i]); b.push(y); } });
     const k = Math.max(0, d.length - n);
     return { d: d.slice(k), a: a.slice(k), b: b.slice(k) };
   }
@@ -48,7 +50,7 @@ MU.page(async () => {
     return out;
   }
   function stats(X) {
-    const ra = ret(X.a), rb = ret(X.b);
+    const ra = ret(X.a, signed(X.a)), rb = ret(X.b, signed(X.b));
     const roll = { d: [], v: [] };
     for (let i = 60; i <= ra.length; i++) { roll.d.push(X.d[i]); roll.v.push(corr(ra.slice(i - 60, i), rb.slice(i - 60, i))); }
     const lead = [];
@@ -59,9 +61,18 @@ MU.page(async () => {
     const mb = mean(rb), ma = mean(ra);
     let cov = 0, vb = 0;
     rb.forEach((y, i) => { cov += (ra[i] - ma) * (y - mb); vb += (y - mb) ** 2; });
-    const lr = X.a.map((x, i) => Math.log(x / X.b[i])), gap = { d: [], v: [] };
-    for (let i = 120; i <= lr.length; i++) { const w = lr.slice(i - 120, i), m = mean(w), sd = Math.sqrt(mean(w.map(x => (x - m) ** 2))); gap.d.push(X.d[i - 1]); gap.v.push(sd ? (lr[i - 1] - m) / sd : null); }
-    return { n: X.d.length, level: corr(X.a, X.b), daily: corr(ra, rb), weekly: corr(ret(weekly(X.d, X.a)), ret(weekly(X.d, X.b))), roll, lead, beta: vb ? cov / vb : null, gap };
+    // 괴리: 둘 다 양수면 로그 비율, 아니면 120일 창 안에서 각각 표준화한 값의 차이
+    const da = signed(X.a), db = signed(X.b), ratio = !da && !db, gap = { d: [], v: [] };
+    const zs = w => { const m = mean(w), sd = Math.sqrt(mean(w.map(x => (x - m) ** 2))); return w.map(x => sd ? (x - m) / sd : 0); };
+    for (let i = 120; i <= X.a.length; i++) {
+      const wa = X.a.slice(i - 120, i), wb = X.b.slice(i - 120, i);
+      let w;
+      if (ratio) w = wa.map((x, j) => Math.log(x / wb[j]));
+      else { const za = zs(wa), zb = zs(wb); w = za.map((x, j) => x - zb[j]); }
+      const m = mean(w), sd = Math.sqrt(mean(w.map(x => (x - m) ** 2)));
+      gap.d.push(X.d[i - 1]); gap.v.push(sd ? (w[119] - m) / sd : null);
+    }
+    return { n: X.d.length, level: corr(X.a, X.b), daily: corr(ra, rb), weekly: corr(ret(weekly(X.d, X.a), da), ret(weekly(X.d, X.b), db)), roll, lead, beta: vb ? cov / vb : null, gap, da, db };
   }
   const f2 = v => v == null ? '–' : (v >= 0 ? '+' : '') + num(v, 2);
 
@@ -77,13 +88,14 @@ MU.page(async () => {
     MChart.line(document.getElementById('overlay'), { height: 320, series: [{ name: A.name, d: X.d, v: X.a }, { name: B.name, d: X.d, v: X.b, axis: 'r', color: 'var(--c2)' }] });
     const best = S.lead.filter(l => l.c != null).reduce((m, l) => Math.abs(l.c) > Math.abs(m.c) ? l : m, { k: 0, c: 0 });
     const g = S.gap.v[S.gap.v.length - 1];
-    document.getElementById('stats').innerHTML = [['수준 상관', f2(S.level)], ['일간 수익률 상관', f2(S.daily)], ['주간 수익률 상관', f2(S.weekly)], ['60일 롤링 (최근)', f2(S.roll.v[S.roll.v.length - 1])],
+    document.getElementById('stats').innerHTML = [['수준 상관', f2(S.level)], ['일간 변화 상관', f2(S.daily)], ['주간 변화 상관', f2(S.weekly)], ['60일 롤링 (최근)', f2(S.roll.v[S.roll.v.length - 1])],
       ['민감도 (A의 B에 대한 베타)', f2(S.beta)], ['괴리 z (최근)', f2(g)], ['겹친 날', `${S.n}일`], ['기간', `${X.d[0].slice(2)} ~ ${X.d[X.d.length - 1].slice(2)}`]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
     const dl = Math.abs((S.level ?? 0) - (S.daily ?? 0));
-    document.getElementById('read').innerHTML = `지금 읽으면 — 일간 수익률 상관 <b>${f2(S.daily)}</b>: ${Math.abs(S.daily ?? 0) >= 0.6 ? '강하게 같이 움직인다' : Math.abs(S.daily ?? 0) >= 0.3 ? '어느 정도 같이 움직인다' : '거의 따로 움직인다'}.
+    document.getElementById('read').innerHTML = `지금 읽으면 — 일간 변화 상관 <b>${f2(S.daily)}</b>: ${Math.abs(S.daily ?? 0) >= 0.6 ? '강하게 같이 움직인다' : Math.abs(S.daily ?? 0) >= 0.3 ? '어느 정도 같이 움직인다' : '거의 따로 움직인다'}.
       ${dl >= 0.3 ? `수준 상관(${f2(S.level)})이 훨씬 높은 것은 같은 방향 추세 때문이다 — 그림에서 붙어 보여도 매일의 움직임은 덜 닮았다. ` : ''}
       ${best.k === 0 ? '같은 날의 상관이 가장 높다(뚜렷한 선행 없음).' : `<b>${best.k > 0 ? esc(A.name) : esc(B.name)}</b>이(가) ${Math.abs(best.k)}일 먼저 움직일 때 상관이 가장 높다(${f2(best.c)})${Math.abs(best.c) < 0.3 ? ' — 다만 약해서 우연일 수 있다' : ''}.`}
-      ${g != null && Math.abs(g) >= 2 ? ` 괴리 z ${f2(g)}: <b>${g > 0 ? esc(A.name) : esc(B.name)}</b> 쪽이 상대보다 크게 앞서 있다.` : ''}`;
+      ${g != null && Math.abs(g) >= 2 ? ` 괴리 z ${f2(g)}: <b>${g > 0 ? esc(A.name) : esc(B.name)}</b> 쪽이 상대보다 크게 앞서 있다.` : ''}
+      ${S.da || S.db ? ` 0 이하 값이 나오는 계열(${[S.da && esc(A.name), S.db && esc(B.name)].filter(Boolean).join(', ')})은 수익률 대신 하루 차이로 계산했다.` : ''}`;
     MChart.line(document.getElementById('roll'), { series: [{ name: '60일 롤링 상관', d: S.roll.d, v: S.roll.v }], hlines: [{ y: 0, label: '0' }], height: 220, dec: 2 });
     MChart.line(document.getElementById('gap'), { series: [{ name: '괴리 z', d: S.gap.d, v: S.gap.v }], hlines: [{ y: 2, label: '+2' }, { y: -2, label: '−2' }, { y: 0, label: '0' }], height: 220, dec: 2 });
     // 선행·후행 막대
@@ -127,12 +139,12 @@ MU.page(async () => {
     for (let i = 0; i < pool.length; i += 12) {
       msg.textContent = `${Math.min(i + 12, pool.length)} / ${pool.length}`;
       await Promise.all(pool.slice(i, i + 12).map(async c => {
-        try { const X = align(A, await load(c.k, { quiet: true }), st.p + 1); if (X.d.length >= 60) res.push({ ...c, c: corr(ret(X.a), ret(X.b)), n: X.d.length }); } catch (e) {}
+        try { const X = align(A, await load(c.k, { quiet: true }), st.p + 1); if (X.d.length >= 60) res.push({ ...c, c: corr(ret(X.a, signed(X.a)), ret(X.b, signed(X.b))), n: X.d.length }); } catch (e) {}
       }));
     }
     msg.textContent = `${res.length}개 계산`;
     const ok = res.filter(r => r.c != null).sort((a, b) => b.c - a.c), row = r => `<tr class="click" data-k="${r.k}"><td>${esc(r.name)}</td><td class="muted small">${esc(r.grp)}</td><td class="b ${MU.sgn(r.c)}">${f2(r.c)}</td><td class="muted small">${r.n}일</td></tr>`;
-    document.getElementById('scan-out').innerHTML = `<table class="tbl"><thead><tr><th>계열</th><th>묶음</th><th>일간 수익률 상관</th><th>겹친 날</th></tr></thead>
+    document.getElementById('scan-out').innerHTML = `<table class="tbl"><thead><tr><th>계열</th><th>묶음</th><th>일간 변화 상관</th><th>겹친 날</th></tr></thead>
       <tbody><tr class="grp"><td colspan="4">같이 움직이는 것</td></tr>${ok.slice(0, 12).map(row).join('')}<tr class="grp"><td colspan="4">반대로 움직이는 것</td></tr>${ok.slice(-6).reverse().map(row).join('')}</tbody></table>`;
     document.querySelectorAll('#scan-out tr.click').forEach(tr => tr.onclick = () => { st.b = tr.dataset.k; draw(); scrollTo({ top: 0, behavior: 'smooth' }); });
   };

@@ -40,6 +40,35 @@ def get(c, key, start='1900-01-01'):
     return c.execute('SELECT date, value FROM series WHERE key=? AND date>=? ORDER BY date', (key, start)).fetchall()
 
 
+SECRETS = ('ECOS_KEY', 'FRED_KEY', 'KIS_APP_KEY', 'KIS_APP_SECRET', 'KRX_API_KEY', 'MACRO_DB_PASS', 'MACRO_PASS', 'MACRO_TG_TOKEN', 'STOCK_TG_TOKEN', 'TELEGRAM_BOT_TOKEN')
+_secrets = None
+
+
+def secrets():
+    global _secrets
+    if _secrets is None:
+        _secrets = [v for v in (config.key(k) for k in SECRETS) if len(v) >= 6]
+    return _secrets
+
+
+def mask(text):
+    """기록에 열쇠가 남지 않게 가린다. 주소에 열쇠가 들어가는 곳(ECOS)의 예외 문장이 그대로 runlog 에 적히던 것"""
+    text = str(text)
+    for v in secrets():
+        text = text.replace(v, '***')
+    return text
+
+
+def scrub(c):
+    """이미 적힌 기록에서 열쇠를 가린다. 고친 행 수"""
+    n = 0
+    for v in secrets():
+        n += c.execute("UPDATE runlog SET msg=replace(msg, ?, '***') WHERE instr(msg, ?)", (v, v)).rowcount
+    if n:
+        c.commit()
+    return n
+
+
 def log(c, job, ok, msg=''):
-    c.execute('INSERT INTO runlog VALUES (?,?,?,?)', (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), job, int(ok), str(msg)[:300]))
+    c.execute('INSERT INTO runlog VALUES (?,?,?,?)', (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), job, int(ok), mask(msg)[:300]))
     c.commit()

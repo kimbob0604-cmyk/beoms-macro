@@ -309,10 +309,36 @@ def kis(c):
     if now.weekday() < 5 and now.hour * 60 + now.minute >= 15 * 60 + 50:
         j = call('inquire-investor-time-by-market', 'FHPTJ04030000', {'FID_INPUT_ISCD': 'K2I', 'FID_INPUT_ISCD_2': 'F001'})
         o = (j.get('output') or [{}])[0]
-        if any(f(o.get(k)) for k in ('frgn_seln_vol', 'frgn_shnu_vol')):      # 휴장일은 0
-            for k, nm in (('frgn', '외국인'), ('orgn', '기관'), ('prsn', '개인')):
-                n += store.put(c, f'drv:fut_{k}', [(today.isoformat(), f(o.get(f'{k}_ntby_qty')))], name=f'KOSPI200 선물 순매수 — {nm}', grp='파생', unit='계약', source='한국투자증권 API', freq='매일', use='흐름', diff=1, dec=0)
+        new = {k: f(o.get(f'{k}_ntby_qty')) for k in FUT_WHO}
+        if any(f(o.get(k)) for k in ('frgn_seln_vol', 'frgn_shnu_vol')) and not holiday_copy(c, today.isoformat(), new):
+            for k, nm in FUT_WHO.items():
+                n += store.put(c, f'drv:fut_{k}', [(today.isoformat(), new[k])], name=f'KOSPI200 선물 순매수 — {nm}', grp='파생', unit='계약', source='한국투자증권 API', freq='매일', use='흐름', diff=1, dec=0)
+    drop_holiday_copies(c)
     return n, f'종목 {len(codes)}개' + (f' (실패 {bad})' if bad else '')
+
+
+FUT_WHO = {'frgn': '외국인', 'orgn': '기관', 'prsn': '개인'}
+
+
+def holiday_copy(c, day, new):
+    """평일 휴장일에는 API 가 직전 거래일 값을 그대로 돌려준다(2026-12-25 가 12-24 와 같게 쌓였다). 세 주체 값이 직전 저장분과 모두 같으면 복제다"""
+    prev = {k: c.execute('SELECT value FROM series WHERE key=? AND date<? ORDER BY date DESC LIMIT 1', (f'drv:fut_{k}', day)).fetchone() for k in FUT_WHO}
+    return all(prev[k] and new[k] is not None and prev[k][0] == new[k] for k in FUT_WHO)
+
+
+def drop_holiday_copies(c, days=90):
+    """이미 쌓인 휴장일 복제분을 지운다: 세 주체 값이 바로 앞 날짜와 모두 같은 날"""
+    rows = {k: c.execute('SELECT date, value FROM series WHERE key=? ORDER BY date DESC LIMIT ?', (f'drv:fut_{k}', days)).fetchall()[::-1] for k in FUT_WHO}
+    by = {k: dict(v) for k, v in rows.items()}
+    dates = [d for d, _ in rows['frgn']]
+    bad = [d for p, d in zip(dates, dates[1:]) if all(d in by[k] and p in by[k] and by[k][d] == by[k][p] for k in FUT_WHO)]
+    for d in bad:
+        c.execute("DELETE FROM series WHERE key IN ('drv:fut_frgn','drv:fut_orgn','drv:fut_prsn') AND date=?", (d,))
+    if bad:
+        for k in FUT_WHO:
+            c.execute('UPDATE meta SET asof=(SELECT max(date) FROM series WHERE key=?) WHERE key=?', (f'drv:fut_{k}', f'drv:fut_{k}'))
+        print(f'  deriv: 휴장일 복제분 {len(bad)}일 지움 ({", ".join(bad[-3:])})')
+    return bad
 
 
 # ── 미국 옵션 체인 ──

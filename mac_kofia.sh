@@ -5,9 +5,16 @@
 cd "$HOME/Beom's Macro" || exit 1
 mkdir -p logs
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Homebrew 기본 python3 이 새 판으로 바뀌면 패키지가 없어 수집이 멈춘다(2026-12-13 3.15 로 바뀜) → requests 가 깔린 것을 골라 쓴다
+PY=""
+for p in /opt/homebrew/bin/python3.14 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3 python3; do
+  if "$p" -c 'import requests' 2>/dev/null; then PY="$p"; break; fi
+done
 {
   echo "=== $(date '+%F %T')"
-  if /opt/homebrew/bin/python3 collect_kr.py --kofia-export; then
+  if [ -z "$PY" ]; then
+    echo "requests 가 깔린 python3 을 찾지 못했다"
+  elif "$PY" collect_kr.py --kofia-export; then
     repo=kimbob0604-cmyk/beoms-macro
     new=$(base64 < logs/kofia.json | tr -d '\n')
     sha=$(gh api "repos/$repo/contents/inputs/kofia.json" -q .sha 2>/dev/null)

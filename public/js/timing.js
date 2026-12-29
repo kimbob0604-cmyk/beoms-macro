@@ -14,11 +14,11 @@ MU.page(async () => {
   function board(id, b, title, sub) {
     const conds = b.conds.map(c => {
       const a = c.alone['6개월'];
-      return `<div class="cond${c.on ? ' on' : ''}"><i class="dot"></i><span class="nm">${esc(c.name)}</span><span class="val">${esc(c.value ?? '')}</span>
+      return `<div class="cond${c.on ? ' on' : ''}${c.na ? ' na' : ''}"><i class="dot"></i><span class="nm">${esc(c.name)}</span><span class="val">${c.na ? '자료 없음' : esc(c.value ?? '')}</span>
         <span class="ev" title="이 조건 하나만 켜졌던 과거 ${c.alone.n}번의 6개월 뒤 KOSPI">단독 ${c.alone.n}번 · 6개월 뒤 ${pm(a.mean)} (${a.win ?? '–'}%)</span></div>`;
     }).join('');
     document.getElementById(id).innerHTML = `<h2>${title} ${use('타이밍')} ${asof(b.date)}</h2><p class="sub">${sub}</p>
-      <div class="big">${b.count}<small> / ${b.max} · 전일 ${b.prev}</small></div>${conds}`;
+      <div class="big">${b.count}<small> / ${b.max} · 전일 ${b.prev}${b.known != null && b.known < b.max ? ` · <b class="down">자료 없는 조건 ${b.max - b.known}개</b>(꺼진 것이 아니라 판정하지 못함)` : ''}</small></div>${conds}`;
   }
   board('bottom', B.bottom, '바닥 신호판', `과매도 조건 ${B.bottom.max}개 중 켜진 개수 (가격 6개 + 빚 2개: 반대매매·신용잔고)`);
   board('hot', B.hot, '과열 신호판', `과열 조건 ${B.hot.max}개 중 켜진 개수`);

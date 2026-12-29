@@ -134,18 +134,21 @@ def cftc(c):
 
 def main():
     c = store.connect()
-    out = []
+    out, bad, jobs = [], 0, 0
     for name, fn in (('sent.cnn', cnn), ('sent.crypto', crypto), ('sent.dix', dix), ('sent.cboe', cboe_pc), ('sent.multpl', multpl), ('sent.cftc', cftc)):
+        jobs += 1
         try:
             n = fn(c)
             c.commit()
             store.log(c, name, n > 0, f'{n}행')
             out.append(f'{name} {n}')
+            bad += n <= 0
         except Exception as e:
             store.log(c, name, False, f'{type(e).__name__}: {e}')
             out.append(f'{name} 실패({type(e).__name__})')
+            bad += 1
     print('sent:', ' · '.join(out))
-    return 0
+    return 1 if bad == jobs else 0      # 여섯 곳이 다 막히면 실패(배포 점검이 본다)
 
 
 if __name__ == '__main__':

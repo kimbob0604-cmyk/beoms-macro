@@ -68,17 +68,17 @@ def main():
         c.commit()
         store.log(c, 'vol.cboe', True, f'{n1}행')
     except Exception as e:
-        n1 = 0
+        n1 = None
         store.log(c, 'vol.cboe', False, e)
     try:
         n2, msg = vkospi(c, days)
         c.commit()
         store.log(c, 'vol.vkospi', True, f'{n2}행 {msg}')
     except Exception as e:
-        n2, msg = 0, str(e)
+        n2, msg = None, str(e)
         store.log(c, 'vol.vkospi', False, e)
-    print(f'vol: CBOE {n1}행, VKOSPI {n2}행 ({msg})')
-    return 0
+    print(f'vol: CBOE {n1 if n1 is not None else "실패"}행, VKOSPI {n2 if n2 is not None else "실패"}행 ({msg})')
+    return 1 if n1 is None and n2 is None else 0      # 둘 다 막히면 실패(배포 점검이 본다). 하나만 막히면 그 값만 앞서 받은 것으로 남는다
 
 
 if __name__ == '__main__':

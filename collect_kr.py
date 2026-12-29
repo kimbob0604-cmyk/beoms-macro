@@ -149,7 +149,7 @@ def main():
     c = store.connect()
     full = '--full' in sys.argv or not c.execute("SELECT 1 FROM series WHERE key='kr:credit' LIMIT 1").fetchone()
     start = '2010-01-01' if full else (date.today() - timedelta(days=60)).isoformat()
-    out = []
+    out, bad = [], 0
     for name, fn in (('kr.ecos', lambda: ecos(c, start)[0]), ('kr.credit', lambda: kofia_job(c, start, full)), ('kr.china', lambda: china(c, full))):
         try:
             n = fn()
@@ -160,8 +160,9 @@ def main():
         except Exception as e:
             store.log(c, name, False, f'{type(e).__name__}: {e}')
             out.append(f'{name} 실패({type(e).__name__})')
+            bad += 1
     print('kr:', ' · '.join(out))
-    return 0
+    return 1 if bad == 3 else 0      # 세 곳이 다 막히면 실패(배포 점검이 본다)
 
 
 if __name__ == '__main__':

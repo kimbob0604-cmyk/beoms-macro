@@ -117,6 +117,10 @@ def _twse(kind, d):
 
 def twse(c):
     c.execute('CREATE TABLE IF NOT EXISTS ref_done (src TEXT, date TEXT, PRIMARY KEY (src, date))')
+    c.execute('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)')
+    if not c.execute("SELECT 1 FROM kv WHERE k='twse_recheck'").fetchone():      # 처음 한 번: 최근 20일은 고쳐진 값으로 다시 받는다
+        c.execute("DELETE FROM ref_done WHERE src='day' AND date>=?", ((date.today() - timedelta(days=20)).isoformat(),))
+        c.execute("INSERT INTO kv VALUES ('twse_recheck', '1')")
     done = {(s, d) for s, d in c.execute('SELECT src, date FROM ref_done')}
     meta = dict(grp='대만 수급', source='대만증권거래소(TWSE)', use='흐름', diff=0, dec=0, unit='억 대만달러')
     n, calls, stop = 0, 0, None
@@ -135,7 +139,9 @@ def twse(c):
             n += store.put(c, 'tw:frgn', [(d.isoformat(), r[0])], name='대만 외국인 순매수 (일별)', freq='매일', **meta)
             if r[1] is not None:
                 n += store.put(c, 'tw:trust', [(d.isoformat(), r[1])], name='대만 투신(국내 펀드) 순매수 (일별)', freq='매일', **meta)
-        if r is not None or d < today - timedelta(days=3):      # 휴장일(stat≠OK)도 기록 — 다시 부르지 않게. 최근 3일 안의 빈 답은 다음에 다시
+        # 휴장일(stat≠OK)도 기록 — 다시 부르지 않게. 최근 3일 안의 빈 답은 다음에 다시.
+        # 그날 저녁에 받은 값은 거래소가 뒤에 고친다(12-28 외국인 14.66억 → 17.06억). 당일분은 끝냈다고 적지 않아 다음 날 한 번 더 받는다
+        if (r is not None and d < today) or d < today - timedelta(days=3):
             c.execute('INSERT OR IGNORE INTO ref_done VALUES (?, ?)', ('day', d.isoformat()))
         time.sleep(PAUSE)
     # 월별: 2016-01 부터 지난달까지 안 받은 달, 오래된 것부터 한 번에 최대 MONTH_CAP 개월 + 이번 달은 매번

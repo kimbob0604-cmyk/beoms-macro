@@ -149,20 +149,29 @@ def board_frames(S):
     A = {x: S[x].reindex(idx) for x in ('kr:adr20', 'kr:bblow', 'kr:rsi30', 'kr:nl', 'kr:bbup', 'kr:rsi70', 'kr:nh')}
     ma, sd = k.rolling(20).mean(), k.rolling(20).std(ddof=0)
     pb = (k - (ma - 2 * sd)) / (4 * sd)
-    usprev = lambda key: S[key].reindex(S[key].index.union(idx)).ffill().shift(1).reindex(idx)      # 한국 장 시작 전에 알 수 있는 미국 값
+    HOLD = 5                                         # 값이 끊기면 이만큼만 이어 붙인다. 더 길게 비면 그 조건은 '자료 없음'
+    usprev = lambda key: S[key].reindex(S[key].index.union(idx)).ffill(limit=HOLD).shift(1).reindex(idx)      # 한국 장 시작 전에 알 수 있는 미국 값
     vix, vix3m = usprev('px:vix'), usprev('vol:vix3m')
     thr = {x: q95(A[x]) for x in ('kr:bblow', 'kr:rsi30', 'kr:nl', 'kr:bbup', 'kr:rsi70', 'kr:nh')}
-    krprev = lambda s: s.reindex(s.index.union(idx)).ffill().shift(1).reindex(idx)      # 금융투자협회 자료는 하루 늦게 나온다 → 그날 아침에 알 수 있는 전날 값
+    krprev = lambda s: s.reindex(s.index.union(idx)).ffill(limit=HOLD).shift(1).reindex(idx)      # 금융투자협회 자료는 하루 늦게 나온다 → 그날 아침에 알 수 있는 전날 값
     fp5, c5 = krprev(S['kr:forced_pct'].rolling(5).mean()), krprev(S['kr:credit'].pct_change(5) * 100)
     fthr = q95(fp5)
-    bottom = pd.DataFrame({
-        'ADR < 75': A['kr:adr20'] < 75, '볼밴 하단 이탈 비율 상위 5%': A['kr:bblow'] >= thr['kr:bblow'], 'RSI<30 비율 상위 5%': A['kr:rsi30'] >= thr['kr:rsi30'],
-        '신저가 비율 상위 5%': A['kr:nl'] >= thr['kr:nl'], 'KOSPI < 볼밴 하단': pb < 0, 'VIX > VIX 3개월 (역전)': vix > vix3m,
-        '반대매매 비중 상위 5%': fp5 >= fthr, '신용잔고 5일 −3% 이하': c5 <= -3})
-    hot = pd.DataFrame({
-        'ADR > 120': A['kr:adr20'] > 120, '볼밴 상단 돌파 비율 상위 5%': A['kr:bbup'] >= thr['kr:bbup'], 'RSI>70 비율 상위 5%': A['kr:rsi70'] >= thr['kr:rsi70'],
-        '신고가 비율 상위 5%': A['kr:nh'] >= thr['kr:nh'], 'KOSPI > 볼밴 상단': pb > 1})
-    return {'k': k, 'idx': idx, 'A': A, 'pb': pb, 'vix': vix, 'vix3m': vix3m, 'thr': thr, 'fp5': fp5, 'c5': c5, 'fthr': fthr, 'bottom': bottom, 'hot': hot}
+    # 조건마다 (왼쪽 값, 비교, 오른쪽 값). 어느 쪽이든 값이 없으면 꺼짐이 아니라 '자료 없음'이다
+    spec_b = {'ADR < 75': (A['kr:adr20'], '<', 75), '볼밴 하단 이탈 비율 상위 5%': (A['kr:bblow'], '>=', thr['kr:bblow']), 'RSI<30 비율 상위 5%': (A['kr:rsi30'], '>=', thr['kr:rsi30']),
+              '신저가 비율 상위 5%': (A['kr:nl'], '>=', thr['kr:nl']), 'KOSPI < 볼밴 하단': (pb, '<', 0), 'VIX > VIX 3개월 (역전)': (vix, '>', vix3m),
+              '반대매매 비중 상위 5%': (fp5, '>=', fthr), '신용잔고 5일 −3% 이하': (c5, '<=', -3)}
+    spec_h = {'ADR > 120': (A['kr:adr20'], '>', 120), '볼밴 상단 돌파 비율 상위 5%': (A['kr:bbup'], '>=', thr['kr:bbup']), 'RSI>70 비율 상위 5%': (A['kr:rsi70'], '>=', thr['kr:rsi70']),
+              '신고가 비율 상위 5%': (A['kr:nh'], '>=', thr['kr:nh']), 'KOSPI > 볼밴 상단': (pb, '>', 1)}
+    OPS = {'<': lambda a, b: a < b, '>': lambda a, b: a > b, '>=': lambda a, b: a >= b, '<=': lambda a, b: a <= b}
+
+    def frames(spec):
+        on, ok = {}, {}
+        for name, (a, op, b) in spec.items():
+            ok[name] = a.notna() & (b.notna() if isinstance(b, pd.Series) else True)
+            on[name] = OPS[op](a, b) & ok[name]
+        return pd.DataFrame(on), pd.DataFrame(ok)
+    (bottom, bottom_ok), (hot, hot_ok) = frames(spec_b), frames(spec_h)
+    return {'k': k, 'idx': idx, 'A': A, 'pb': pb, 'vix': vix, 'vix3m': vix3m, 'thr': thr, 'fp5': fp5, 'c5': c5, 'fthr': fthr, 'bottom': bottom, 'hot': hot, 'bottom_ok': bottom_ok, 'hot_ok': hot_ok}
 
 
 def boards(S):
@@ -191,10 +200,10 @@ def boards(S):
             row[h] = {'n': len(v), 'mean': r(v.mean(), 1) if len(v) else None, 'med': r(v.median(), 1) if len(v) else None, 'win': r((v > 0).mean() * 100, 0) if len(v) else None}
         return row
 
-    def board(df, values):
+    def board(df, ok, values):
         cnt = df.sum(axis=1)
-        now = [{'name': c, 'on': bool(df[c].iloc[-1]), 'value': values.get(c), 'alone': stats(events(df[c].fillna(False)))} for c in df.columns]
-        return {'date': idx[-1], 'count': int(cnt.iloc[-1]), 'prev': int(cnt.iloc[-2]), 'max': len(df.columns), 'conds': now,
+        now = [{'name': c, 'on': bool(df[c].iloc[-1]), 'na': not bool(ok[c].iloc[-1]), 'value': values.get(c) if ok[c].iloc[-1] else None, 'alone': stats(events(df[c].fillna(False)))} for c in df.columns]
+        return {'date': idx[-1], 'count': int(cnt.iloc[-1]), 'prev': int(cnt.iloc[-2]), 'max': len(df.columns), 'known': int(ok.iloc[-1].sum()), 'conds': now,
                 'by_count': [{'k': kk, **stats(events(cnt >= kk))} for kk in range(1, len(df.columns) + 1)],
                 'hist': {'d': list(idx[-750:]), 'v': [int(x) for x in cnt.iloc[-750:]]}}
     last = lambda s, d=1: r(s.iloc[-1], d)
@@ -203,7 +212,7 @@ def boards(S):
           '반대매매 비중 상위 5%': f'{last(fp5)}% (기준 {last(fthr)}%)', '신용잔고 5일 −3% 이하': f'{last(c5)}%'}
     vh = {'ADR > 120': f'{last(A["kr:adr20"])}', '볼밴 상단 돌파 비율 상위 5%': f'{last(A["kr:bbup"])}% (기준 {last(thr["kr:bbup"])}%)', 'RSI>70 비율 상위 5%': f'{last(A["kr:rsi70"])}% (기준 {last(thr["kr:rsi70"])}%)',
           '신고가 비율 상위 5%': f'{last(A["kr:nh"])}% (기준 {last(thr["kr:nh"])}%)', 'KOSPI > 볼밴 상단': f'%B {last(pb, 2)}'}
-    return {'bottom': board(bottom, vb), 'hot': board(hot, vh), 'base': base, 'since': start, 'horizons': list(H),
+    return {'bottom': board(bottom, F['bottom_ok'], vb), 'hot': board(hot, F['hot_ok'], vh), 'base': base, 'since': start, 'horizons': list(H),
             'pctb': {'d': list(idx[-750:]), 'v': [r(x, 3) for x in pb.iloc[-750:]]}}
 
 
@@ -235,6 +244,15 @@ def changes(S, B, mon):
         out.append({'use': '흐름', 'date': kw.index[-1], 'text': f'원/달러 20일 변화 {c20:+.1f}% — 환율이 수급을 흔드는 구간'})
     movers = sorted((m for m in mon if m['z'] is not None and abs(m['z']) >= 2), key=lambda m: -abs(m['z']))[:10]
     return out, [{'k': m['k'], 'name': m['name'], 'grp': m['grp'], 'd1': m['d1'], 'diff': m['diff'], 'z': m['z'], 'date': m['date']} for m in movers]
+
+
+def job_status(c):
+    """수집 작업별 마지막 기록. fails 는 마지막 성공 뒤 잇따른 실패 수, ok_at 은 마지막 성공 시각(화면이 주의와 오류를 가르는 데 쓴다)"""
+    jobs = {}
+    for at, job, ok, msg in c.execute('SELECT at, job, ok, msg FROM runlog ORDER BY at, rowid'):
+        j = jobs.setdefault(job, {'fails': 0, 'ok_at': None})
+        j.update(at=at, ok=bool(ok), msg=msg, fails=0 if ok else j['fails'] + 1, ok_at=at if ok else j['ok_at'])
+    return jobs
 
 
 def main():
@@ -326,7 +344,8 @@ def main():
                            'series': [{'k': k, **{f: M[k][f] for f in ('name', 'grp', 'unit', 'source', 'freq', 'use', 'asof')}} for k in sorted(M, key=lambda k: (M[k]['grp'] or '', k))]})
     today = date.today()
     stale = [{'k': k, 'name': m['name'], 'asof': m['asof']} for k, m in M.items() if m['asof'] and (today - date.fromisoformat(m['asof'])).days > STALE_DAYS.get(m.get('freq') or '매일', 5)]
-    jobs = {job: {'at': at, 'ok': bool(ok), 'msg': msg} for at, job, ok, msg in c.execute('SELECT at, job, ok, msg FROM runlog ORDER BY at')}
+    store.scrub(c)
+    jobs = job_status(c)
     dump('status.json', {'built': now, 'stale': stale, 'jobs': jobs, 'n_series': len(S)})
     store.log(c, 'build', True, f'계열 {len(S)}, 모니터 {len(mon)}행, 바뀐 것 {len(ch)}건')
     print(f'build: 계열 {len(S)} · 모니터 {len(mon)}행 · 바뀐 것 {len(ch)}건 · 늦은 계열 {len(stale)} · 바닥 신호 {B["bottom"]["count"]}/{B["bottom"]["max"]}')

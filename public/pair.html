@@ -34,12 +34,12 @@
   </div>
   <div class="grid2">
     <section class="card"><h2>괴리 (가격비의 z-점수)</h2><p class="sub">log(A÷B)가 최근 120일 평균에서 얼마나 벗어났나. ±2 밖이면 한쪽이 먼저 움직인 것.</p><div id="gap" data-sk="block"></div></section>
-    <section class="card" id="scan-card"><h2>닮은 지표 찾기</h2><p class="sub">계열 A와 일간 수익률 상관이 높은 순서(선택한 기간). 지수·ETF·매크로 계열과 한국 시총 상위 100종목을 훑는다.</p>
+    <section class="card" id="scan-card"><h2>닮은 지표 찾기</h2><p class="sub">계열 A와 일간 변화 상관이 높은 순서(선택한 기간). 지수·ETF·매크로 계열과 한국 시총 상위 100종목을 훑는다.</p>
       <div class="frow"><button class="chip" id="scan">계열 A 기준으로 찾기</button><span class="muted small" id="scan-msg"></span></div><div id="scan-out"></div>
       <p class="note">수백 개를 훑으면 우연히 맞는 것도 나온다. 왜 이어지는지 설명이 되는 것만 쓴다.</p></section>
   </div>
   <section class="card" id="heat" data-sk="table"></section>
-  <p class="foot">같은 날짜에 둘 다 값이 있는 날만 맞춘다(휴장일·시차는 보정하지 않음). 수준 상관은 같은 방향 추세만 있어도 높게 나오므로 수익률 상관을 같이 본다.</p>
+  <p class="foot">같은 날짜에 둘 다 값이 있는 날만 맞춘다(휴장일·시차는 보정하지 않음). 수준 상관은 같은 방향 추세만 있어도 높게 나오므로 변화 상관을 같이 본다. 변화는 가격처럼 늘 양수인 계열은 수익률, z 점수나 순포지션처럼 0 이하가 나오는 계열은 하루 차이로 계산한다.</p>
 </main>
 <script src="js/ui.js"></script>
 <script src="js/nav.js"></script>

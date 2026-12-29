@@ -12,13 +12,16 @@ const MU = (() => {
   // 묶음 이름의 옛 실패가 마지막 기록으로 남는다 → 그 뒤에 하위 이름의 성공이 있으면 풀린 것으로 본다
   const openFailures = jobs => Object.entries(jobs || {}).filter(([k, j]) => !j.ok
     && !Object.entries(jobs).some(([n, o]) => o.ok && n.startsWith(`${k}.`) && o.at > j.at));
+  // 잇따라 세 번 실패했거나 마지막 성공이 하루 넘게 전이면 오류, 그 전까지는 주의(직전까지 정상이었고 앞서 받은 값을 쓴다). fails 가 없는 옛 자료는 오류로 본다
+  const ms = t => Date.parse(String(t).replace(' ', 'T'));
+  const grave = j => j.fails == null || j.fails >= 3 || !j.ok_at || ms(j.at) - ms(j.ok_at) > 864e5;
   function paint() {
     if (!health) return;
     const at = builtAt || (failed.size ? '' : status?.built || '');      // 페어 화면처럼 built 가 없는 곳은 status.json 의 것
     const el = document.getElementById('built');
     if (el && (el.dataset.at || '') !== at) { el.dataset.at = at; el.textContent = at ? `갱신 ${at}` : ''; }
     health.update({ busy: running > 0 || pending > 0, at, shown: builtAt, loadError: [...new Set(failed.values())].join(', '),
-      failed: openFailures(status?.jobs).map(([k, j]) => [k, j.at]) });
+      failed: openFailures(status?.jobs).map(([k, j]) => [k, j.at, grave(j)]) });
   }
   const loadStatus = () => get('status.json').then(s => { status = s; }, () => { status = null; }).then(paint);
   function settle() {

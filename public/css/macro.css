@@ -100,6 +100,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 18px 40px 40px; }
 .cond:last-child { border-bottom: 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--chip); border: 1px solid var(--line); flex: none; }
 .cond.on .dot { background: var(--u-timing); border-color: var(--u-timing); } .cond.on .nm { font-weight: 700; }
+.cond.na { opacity: .55; } .cond.na .dot { border-style: dashed; } .cond.na .val { font-style: italic; }
 .cond .nm { flex: 1; min-width: 0; } .cond .val { color: var(--sub); white-space: nowrap; } .cond .ev { color: var(--muted); font-size: 12px; white-space: nowrap; width: 190px; text-align: right; }
 .chg-list { list-style: none; margin: 0; padding: 0; } .chg-list li { padding: 7px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
 .chg-list li:last-child { border-bottom: 0; }

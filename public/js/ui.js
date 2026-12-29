@@ -36,7 +36,8 @@
 
   // ---------- 데이터 상태 표시 + 경고 띠 ----------
   // place(badge) 로 표시를 붙이고, bannerIn 맨 앞에 띠를 둔다. 띠는 주의와 오류일 때만 보인다.
-  // update 의 인자: busy 받는 중 · at 데이터 기준 시각 · shown 지금 화면에 그려진 데이터의 시각 · loadError 받기 실패 까닭 · failed [[수집 작업, 시각]]
+  // update 의 인자: busy 받는 중 · at 데이터 기준 시각 · shown 지금 화면에 그려진 데이터의 시각 · loadError 받기 실패 까닭 · failed [[수집 작업, 시각, 오류로 볼지]]
+  // 수집 실패는 두 등급이다. 한두 번 막힌 것(셋째 값이 false)은 주의, 잇따라 막혔거나 오래 못 받은 것은 오류. 셋째 값이 없으면 오류로 본다
   function health({ place, bannerIn, onRetry }) {
     const badge = document.createElement('span');
     badge.className = 'ui-status';
@@ -51,10 +52,12 @@
 
     function update({ busy = false, at = '', shown = '', loadError = '', failed = [] }) {
       const age = level(at);
-      const bad = !!loadError || failed.length > 0;
-      const state = busy ? 'busy' : bad || age === 'error' ? 'error' : age === 'stale' ? 'stale' : 'ok';
+      const hard = failed.filter(f => f[2] !== false), soft = failed.filter(f => f[2] === false);
+      const bad = !!loadError || hard.length > 0;
+      const state = busy ? 'busy' : bad || age === 'error' ? 'error' : age === 'stale' || soft.length ? 'stale' : 'ok';
       const span_ = age === 'error' ? `${ERROR_MIN / 60}시간` : `${WARN_MIN}분`;
-      const note = busy ? '' : loadError ? '받기 실패' : failed.length ? '수집 실패' : age ? `${span_} 넘음` : '';
+      const note = busy ? '' : loadError ? '받기 실패' : hard.length ? '수집 실패' : soft.length ? '일시 실패' : age ? `${span_} 넘음` : '';
+      const list = a => `${a.slice(0, 6).map(([k, t]) => `${k}(${when(t)})`).join(', ')}${a.length > 6 ? ' …' : ''}`;
       if (badged !== state + note) {          // 같으면 다시 쓰지 않는다 — 화면 낭독기가 되풀이해 읽지 않게
         badged = state + note;
         badge.dataset.state = state;
@@ -68,7 +71,8 @@
       const text = [
         loadError && (shown ? `새 데이터를 받지 못했다(${loadError}). 화면의 숫자는 ${when(shown)} 것이다.`
           : `데이터를 불러오지 못했다(${loadError}).${local ? ' 이 컴퓨터에서는 python3 run_daily.py 를 먼저 실행.' : ''}`),
-        failed.length && `수집 실패 ${failed.length}건: ${failed.slice(0, 6).map(([k, t]) => `${k}(${when(t)})`).join(', ')}${failed.length > 6 ? ' …' : ''} — 그 데이터는 앞서 받은 값이다.`,
+        hard.length && `수집 실패 ${hard.length}건: ${list(hard)} — 잇따라 막혔거나 하루 넘게 못 받았다. 그 데이터는 앞서 받은 값이다.`,
+        soft.length && `일시 수집 실패 ${soft.length}건: ${list(soft)} — 직전까지는 받았고, 그 데이터만 앞서 받은 값이다. 세 번 잇따르면 오류로 올린다.`,
         age && `데이터 기준 ${when(at)}, ${span_} 넘게 지났다(평소에는 30분마다 갱신).`,
       ].filter(Boolean).join(' ');
       if (painted !== state + text) {
