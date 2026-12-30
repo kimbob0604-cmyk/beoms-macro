@@ -1,0 +1,207 @@
+"""분 단위 시세 (계획의 P7, T0 박자). Render 무료 웹 서비스에서 혼자 돈다 — 이 폴더 밖의 파일과 DB, 비밀값을 쓰지 않는다.
+
+  python3 live/server.py                 # http://localhost:10000/live.json
+  PORT=8795 python3 live/server.py
+
+요청이 올 때만 야후에서 받아 TTL(55초) 동안 기억한다. 아무도 화면을 열지 않으면 야후를 부르지 않는다.
+무료 서버는 15분 동안 요청이 없으면 잠들고, 다시 깨는 데 1분쯤 걸린다(화면이 그동안 '깨우는 중'이라고 적는다).
+
+야후가 주는 값은 출처마다 늦다(2026-12-30 확인): 환율과 비트코인은 바로, CME 선물은 10분, 한국 지수는 20분.
+그래서 줄마다 그 값의 시각(t)을 같이 내보내고, 화면이 '몇 분 전 값'인지 적는다.
+
+내보내는 것은 공개 시장 가격뿐이다(보유, 판정, 원장은 없다). 그래서 암호로 잠그지 않는다.
+"""
+import json
+import logging
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from zoneinfo import ZoneInfo
+
+TTL = 55             # 초. 화면은 60초마다 묻는다 — 그보다 조금 짧게 잡아 매번 새 값이 나가게
+DAILY_TTL = 1800     # 초. 전 거래일 종가(일봉)는 30분에 한 번만 다시 받는다
+SPARK = 48           # 오늘 흐름 점 수(1분봉을 고르게 솎는다)
+WORKERS = 8
+# (열쇠, 야후 기호, 이름, 묶음, 소수 자리, diff). diff 면 변화를 %가 아니라 차이(bp)로 낸다. 묶음마다 네 개 — 화면 한 줄에 한 묶음이 들어간다
+SYMS = [
+    ('es', 'ES=F', 'S&P500 선물', '미국 선물', 2, False),
+    ('nq', 'NQ=F', '나스닥100 선물', '미국 선물', 2, False),
+    ('rty', 'RTY=F', '러셀2000 선물', '미국 선물', 1, False),
+    ('vix', '^VIX', 'VIX', '미국 선물', 2, False),
+    ('zt', 'ZT=F', '미 2년 국채선물', '금리', 3, False),
+    ('zn', 'ZN=F', '미 10년 국채선물', '금리', 3, False),
+    ('zb', 'ZB=F', '미 30년 국채선물', '금리', 2, False),
+    ('tnx', '^TNX', '미 10년 금리', '금리', 3, True),
+    ('dxy', 'DX-Y.NYB', '달러인덱스', '달러와 환율', 2, False),
+    ('krw', 'KRW=X', '원/달러', '달러와 환율', 1, False),
+    ('jpy', 'JPY=X', '엔/달러', '달러와 환율', 2, False),
+    ('eur', 'EURUSD=X', '달러/유로', '달러와 환율', 4, False),      # 역외 위안(CNH=X)은 야후에 일봉이 없어 변화를 낼 수 없다(2026-12-30)
+    ('wti', 'CL=F', 'WTI', '원자재와 크립토', 2, False),
+    ('gold', 'GC=F', '금', '원자재와 크립토', 1, False),
+    ('copper', 'HG=F', '구리', '원자재와 크립토', 3, False),
+    ('btc', 'BTC-USD', '비트코인', '원자재와 크립토', 0, False),
+    ('kospi', '^KS11', '코스피', '한국과 아시아', 2, False),
+    ('kosdaq', '^KQ11', '코스닥', '한국과 아시아', 2, False),
+    ('nikkei', '^N225', '닛케이225', '한국과 아시아', 0, False),
+    ('hsi', '^HSI', '항셍', '한국과 아시아', 0, False),
+]
+ORIGINS = [x.strip() for x in os.environ.get('LIVE_ORIGINS', 'https://kimbob0604-cmyk.github.io').split(',') if x.strip()]
+
+
+def allowed(origin):
+    """배포본과, 맥에서 띄운 로컬 화면만 브라우저에서 읽게 한다(가격은 공개 자료라 막는 것이 아니라 남의 화면이 끌어다 쓰지 않게)"""
+    if not origin:
+        return False
+    if origin in ORIGINS:
+        return True
+    host = origin.split('://', 1)[-1].split(':', 1)[0]
+    return origin.startswith('http://') and host in ('localhost', '127.0.0.1')
+
+
+def thin(xs, n=SPARK):
+    """긴 줄을 n 점으로 고르게 솎는다. 마지막 점은 꼭 넣는다"""
+    if len(xs) <= n:
+        return list(xs)
+    step = (len(xs) - 1) / (n - 1)
+    return [xs[round(i * step)] for i in range(n)]
+
+
+def prev_close(meta, daily):
+    """전 거래일 종가. 값의 날짜(거래소 시간대)보다 앞선 마지막 일봉의 종가다.
+
+    야후가 1분봉과 같이 주는 chartPreviousClose 는 선물과 환율에서 전 거래일 종가가 아니라 그날 0시 무렵 값이다
+    (2026-12-30: S&P500 선물이 실제 -0.33% 인데 +0.01% 로 나왔다). 그래서 일봉에서 따로 고른다.
+    크립토만 예외다 — 하루가 UTC 0시에 끝나 chartPreviousClose 가 곧 전일 종가이고, 야후 일봉은 하루씩 빠질 때가 있다.
+    """
+    if meta.get('instrumentType') == 'CRYPTOCURRENCY':
+        return meta.get('chartPreviousClose')
+    t = meta.get('regularMarketTime')
+    if not t:
+        return None
+    day = datetime.fromtimestamp(t, ZoneInfo(meta.get('exchangeTimezoneName') or 'UTC')).date().isoformat()
+    older = [c for d, c in daily if d < day]
+    return older[-1] if older else None
+
+
+def row(meta, closes, prev, k, name, grp, dec, diff):
+    """야후 응답 하나 → 화면 한 줄. 값이 없으면 None. 전일 종가를 모르면 변화는 비운다(틀린 숫자를 내지 않는다)"""
+    px, t = meta.get('regularMarketPrice'), meta.get('regularMarketTime')
+    if px is None or not t:
+        return None
+    chg = None
+    if prev:
+        chg = (round((px - prev) * 100, 1) if diff else round((px / prev - 1) * 100, 2)) + 0.0      # diff 는 금리(%) → bp. + 0.0 은 -0.0 을 0.0 으로
+    return {'k': k, 'name': name, 'grp': grp, 'px': round(float(px), dec), 'chg': chg, 'diff': diff, 'dec': dec, 't': int(t),
+            's': [round(float(x), dec + 1) for x in thin(closes)]}
+
+
+def fetch_one(sym):
+    """(meta, 오늘 1분 종가들). 인터넷을 쓴다 — 시험에서는 바꿔 끼운다"""
+    import yfinance as yf
+    t = yf.Ticker(sym)
+    h = t.history(period='1d', interval='1m', timeout=10)
+    closes = [float(x) for x in h['Close'].dropna().tolist()] if len(h) else []
+    return dict(t.history_metadata or {}), closes
+
+
+def fetch_daily(sym):
+    """[(날짜, 종가)] 최근 일봉, 오래된 순. 날짜는 거래소 시간대 기준. 인터넷을 쓴다"""
+    import yfinance as yf
+    h = yf.Ticker(sym).history(period='7d', interval='1d', timeout=10)
+    return [(x.date().isoformat(), float(v)) for x, v in h['Close'].dropna().items()]
+
+
+class Live:
+    """마지막으로 받은 것을 TTL 동안 그대로 준다. 한 종목이 실패하면 그 줄만 앞의 값을 남기고, 전부 실패하면 앞의 것을 통째로 준다"""
+
+    def __init__(self, fetch=fetch_one, daily=fetch_daily, clock=time.time):
+        self.fetch, self.fetch_daily, self.clock = fetch, daily, clock
+        self.lock = threading.Lock()
+        self.rows, self.tried, self.got, self.fail = {}, 0, 0, []
+        self.daily = {}                        # 기호 → (받은 시각, 일봉)
+
+    def daily_for(self, sym):
+        at, rows = self.daily.get(sym, (0, []))
+        if self.clock() - at >= DAILY_TTL:
+            try:
+                rows = self.fetch_daily(sym)
+            except Exception:
+                pass                           # 못 받으면 앞의 일봉을 그대로 쓴다(없으면 변화가 빈다)
+            self.daily[sym] = (self.clock(), rows)
+        return rows
+
+    def refresh(self):
+        def one(s):
+            try:
+                meta, closes = self.fetch(s[1])
+                return s[0], row(meta, closes, prev_close(meta, self.daily_for(s[1])), s[0], *s[2:])
+            except Exception as e:
+                return s[0], f'{type(e).__name__}'
+        with ThreadPoolExecutor(WORKERS) as ex:
+            res = list(ex.map(one, SYMS))
+        good = {k: r for k, r in res if isinstance(r, dict)}
+        self.fail = [k for k, r in res if not isinstance(r, dict)]
+        self.rows.update(good)
+        if good:
+            self.got = int(self.clock())
+        return len(good)
+
+    def snapshot(self):
+        with self.lock:                        # 동시에 온 요청은 한 번만 받는다
+            now = self.clock()
+            if now - self.tried >= TTL:
+                self.tried = now               # 실패해도 TTL 동안은 다시 두드리지 않는다
+                self.refresh()
+            if not self.rows:
+                return None
+            return {'at': self.got, 'now': int(now), 'ttl': TTL, 'src': '야후', 'fail': self.fail,
+                    'rows': [self.rows[s[0]] for s in SYMS if s[0] in self.rows]}
+
+
+LIVE = Live()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, code, body, kind='application/json; charset=utf-8'):
+        b = body if isinstance(body, bytes) else body.encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(b)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Vary', 'Origin')
+        o = self.headers.get('Origin')
+        if allowed(o):
+            self.send_header('Access-Control-Allow-Origin', o)
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(b)
+
+    def do_GET(self):
+        path = self.path.split('?', 1)[0]
+        if path == '/live.json':
+            snap = LIVE.snapshot()
+            if snap is None:
+                return self.send(503, json.dumps({'error': '시세를 아직 받지 못했다', 'fail': LIVE.fail}, ensure_ascii=False))
+            return self.send(200, json.dumps(snap, ensure_ascii=False, separators=(',', ':')))
+        if path in ('/', '/healthz'):          # 깨우기와 상태 확인 — 야후를 부르지 않는다
+            return self.send(200, 'ok\n', 'text/plain; charset=utf-8')
+        return self.send(404, 'not found\n', 'text/plain; charset=utf-8')
+
+    do_HEAD = do_GET
+
+    def log_message(self, fmt, *args):         # 요청 기록은 Render 가 따로 남긴다
+        pass
+
+
+def main():
+    logging.getLogger('yfinance').setLevel(logging.CRITICAL)
+    port = int(os.environ.get('PORT', '10000'))
+    print(f'live: {port} 포트에서 듣는다 · 종목 {len(SYMS)}개 · 기억 {TTL}초', flush=True)
+    ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()
+
+
+if __name__ == '__main__':
+    main()
