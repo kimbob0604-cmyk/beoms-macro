@@ -120,7 +120,7 @@ class Live:
     def __init__(self, fetch=fetch_one, daily=fetch_daily, clock=time.time):
         self.fetch, self.fetch_daily, self.clock = fetch, daily, clock
         self.lock = threading.Lock()
-        self.rows, self.tried, self.got, self.fail = {}, 0, 0, []
+        self.rows, self.tried, self.got, self.fail, self.why = {}, 0, 0, [], {}
         self.daily = {}                        # 기호 → (받은 시각, 일봉)
 
     def daily_for(self, sym):
@@ -139,14 +139,18 @@ class Live:
                 meta, closes = self.fetch(s[1])
                 return s[0], row(meta, closes, prev_close(meta, self.daily_for(s[1])), s[0], *s[2:])
             except Exception as e:
-                return s[0], f'{type(e).__name__}'
+                return s[0], f'{type(e).__name__}: {str(e)[:160]}'
         with ThreadPoolExecutor(WORKERS) as ex:
             res = list(ex.map(one, SYMS))
         good = {k: r for k, r in res if isinstance(r, dict)}
-        self.fail = [k for k, r in res if not isinstance(r, dict)]
+        self.why = {k: r or '값 없음' for k, r in res if not isinstance(r, dict)}      # 까닭은 기록과 503 답에만 싣는다
+        self.fail = list(self.why)
         self.rows.update(good)
         if good:
             self.got = int(self.clock())
+        if self.why:
+            k, w = next(iter(self.why.items()))
+            print(f'live: {len(self.why)}/{len(SYMS)}개 못 받음 — {k}: {w}', flush=True)
         return len(good)
 
     def snapshot(self):
@@ -184,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/live.json':
             snap = LIVE.snapshot()
             if snap is None:
-                return self.send(503, json.dumps({'error': '시세를 아직 받지 못했다', 'fail': LIVE.fail}, ensure_ascii=False))
+                return self.send(503, json.dumps({'error': '시세를 아직 받지 못했다', 'fail': LIVE.fail, 'why': LIVE.why}, ensure_ascii=False))
             return self.send(200, json.dumps(snap, ensure_ascii=False, separators=(',', ':')))
         if path in ('/', '/healthz'):          # 깨우기와 상태 확인 — 야후를 부르지 않는다
             return self.send(200, 'ok\n', 'text/plain; charset=utf-8')
