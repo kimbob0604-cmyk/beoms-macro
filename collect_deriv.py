@@ -5,6 +5,7 @@ krx   KRX Open API 선물·옵션 일별(다음 날 아침에 올라온다): KOS
 kis   한국투자증권 API(조회 전용): 시장 전체 대차잔고, 종목별 공매도 일별(수량·대금 → 공매도 평단), 외국인 지수선물 순매수(장 마감 뒤 하루 한 점)
 opt   야후 옵션 체인: 미국 ETF·종목별 풋콜(거래량·미결제)과 등가격 내재변동성 (과거가 없어 오늘부터 쌓는다)
 하나가 실패해도 나머지는 계속한다. 처음(또는 --full)은 선물 750일·옵션 500일을 채운다(15~20분)."""
+import base64
 import json
 import re
 import sys
@@ -208,12 +209,22 @@ def krx(c):
 
 
 # ── 한국투자증권 ──
+def token_exp(tok):
+    """토큰(JWT) 안에 적힌 실제 만료 시각. 못 읽으면 무한대. KIS 는 살아 있는 토큰을 다시 주면서 expires_in 은 24시간으로 답해,
+    적어 둔 시각만 믿으면 죽은 토큰을 몇 시간 쓴다 (2026-12-30: 적힌 만료 19:00, 실제 16:23)"""
+    try:
+        body = tok.split('.')[1]
+        return float(json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))['exp'])
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return float('inf')
+
+
 def kis_token(s):
     files = [config.ROOT / '.cache' / 'kis_token.json', config.DASH / '.cache' / 'kis_token.json', config.DASH.parent / 'stock-dashboard' / 'cache' / 'kis_token.json']
     for p in files:                                                   # 토큰 발급은 1분에 한 번이라 다른 프로젝트가 받아 둔 것을 먼저 쓴다(읽기만)
         try:
             d = json.loads(p.read_text(encoding='utf-8'))
-            if d.get('token') and time.time() < d.get('expires', 0) - 600:
+            if d.get('token') and time.time() < min(d.get('expires', 0), token_exp(d['token'])) - 600:
                 return d['token']
         except (OSError, ValueError):
             continue
@@ -222,7 +233,7 @@ def kis_token(s):
             c.execute('create table if not exists kv (k text primary key, v text)')
             row = c.execute("select v from kv where k='kis_token'").fetchone()
         d = json.loads(row[0]) if row else {}
-        if d.get('token') and time.time() < d.get('expires', 0) - 600:
+        if d.get('token') and time.time() < min(d.get('expires', 0), token_exp(d['token'])) - 600:
             return d['token']
     except Exception:
         pass
