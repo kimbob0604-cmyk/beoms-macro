@@ -40,6 +40,13 @@ class PrevClose(unittest.TestCase):
     def test_crypto_uses_chart_previous_close(self):
         self.assertEqual(server.prev_close(meta(kind='CRYPTOCURRENCY', chart_prev=48033.7), [('2026-12-28', 48965.0)]), 48033.7)
 
+    def test_time_may_come_as_a_date_object(self):
+        """Render 에 깔린 yfinance 는 regularMarketTime 을 숫자가 아니라 날짜 객체로 줬다"""
+        from datetime import datetime, timezone
+        m = meta(t=datetime.fromtimestamp(T0, timezone.utc))
+        self.assertEqual(server.prev_close(m, DAILY), 7480.25)
+        self.assertEqual(server.row(m, [], 7480.25, 'es', 'n', 'g', 2, False)['t'], T0)
+
     def test_no_older_bar_means_unknown(self):
         self.assertIsNone(server.prev_close(meta(), [('2026-12-29', 7455.5)]))
         self.assertIsNone(server.prev_close(meta(), []))

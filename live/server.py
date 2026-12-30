@@ -69,6 +69,15 @@ def thin(xs, n=SPARK):
     return [xs[round(i * step)] for i in range(n)]
 
 
+def epoch(t):
+    """야후 시각 → 초. yfinance 는 버전에 따라 숫자로도, 날짜 객체(Timestamp)로도 준다(2026-12-30 Render 에서 뒤쪽이 와서 전부 실패했다)"""
+    if t is None:
+        return None
+    if hasattr(t, 'timestamp'):
+        return int(t.timestamp())
+    return int(t) or None
+
+
 def prev_close(meta, daily):
     """전 거래일 종가. 값의 날짜(거래소 시간대)보다 앞선 마지막 일봉의 종가다.
 
@@ -78,7 +87,7 @@ def prev_close(meta, daily):
     """
     if meta.get('instrumentType') == 'CRYPTOCURRENCY':
         return meta.get('chartPreviousClose')
-    t = meta.get('regularMarketTime')
+    t = epoch(meta.get('regularMarketTime'))
     if not t:
         return None
     day = datetime.fromtimestamp(t, ZoneInfo(meta.get('exchangeTimezoneName') or 'UTC')).date().isoformat()
@@ -88,7 +97,7 @@ def prev_close(meta, daily):
 
 def row(meta, closes, prev, k, name, grp, dec, diff):
     """야후 응답 하나 → 화면 한 줄. 값이 없으면 None. 전일 종가를 모르면 변화는 비운다(틀린 숫자를 내지 않는다)"""
-    px, t = meta.get('regularMarketPrice'), meta.get('regularMarketTime')
+    px, t = meta.get('regularMarketPrice'), epoch(meta.get('regularMarketTime'))
     if px is None or not t:
         return None
     chg = None
