@@ -66,10 +66,13 @@ class Blocked(RuntimeError):
 
 
 PAUSE = 0.3          # 요청 사이 쉼(초). --seed 는 1.2 — 2026-11-30 연달아 부르다 몇 분간 '페이지 오류'로 막힌 적이 있다
+WAITS = (20,)        # 막혔을 때 쉬었다 다시 부르는 간격(초). 정기 실행은 한 번만 다시 부른다 — 못 받으면 다음 실행(30분 뒤)이 받는다. 예전에는 20·90·240초를 다 쉬어 한 번 막히면 실행이 6분 늘었다
+SEED_WAITS = (20, 90, 240)      # --seed(과거 채우기)는 끊기면 손이 가므로 길게 기다린다
 
 
-def _post(url, data, waits=(20, 90, 240)):
+def _post(url, data, waits=None):
     """KIND 는 막히면 200 으로 '페이지 오류'(1.6KB) 를 준다 → 결과 표시('전체 n건')가 없으면 막힌 것으로 보고 쉬었다 다시"""
+    waits = WAITS if waits is None else waits
     time.sleep(PAUSE)
     for i, w in enumerate((*waits, None)):
         try:
@@ -199,10 +202,10 @@ def years(start, end):
 
 def gather(c, seed, now):
     """KIND 에서 받아 alert_ev·alert_dis 에 넣는다. --seed 는 조각(달·해)마다 저장하고 끝난 조각을 kv 에 적어, 끊겨도 다시 돌리면 이어 받는다."""
-    global PAUSE
+    global PAUSE, WAITS
     today = now.strftime('%Y-%m-%d')
     if seed:
-        PAUSE = 1.2
+        PAUSE, WAITS = 1.2, SEED_WAITS
         done = set(json.loads((c.execute("SELECT v FROM kv WHERE k='alert_seed_done'").fetchone() or ['[]'])[0]))
         # 과거 공시는 건수에 쓰는 제목만 좁혀 받는다(검색은 제목 앞부분 일치, 한 번에 3년까지): 지정예고·재지정 예고, 단기과열
         plan = [('ev', 'caution', a, b) for a, b in months('2007-01-01', today)] + [('ev', k, a, b) for k in ('warn', 'risk') for a, b in years('2007-01-01', today)]   # 20년을 한 번에 부르면 KIND 가 오류 페이지를 준다

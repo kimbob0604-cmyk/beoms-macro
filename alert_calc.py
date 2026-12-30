@@ -130,6 +130,9 @@ def _bodies(c, now):
             c.execute('UPDATE alert_doc SET body=?, rule=?, fetched=? WHERE acpt=?', (b, json.dumps(parse(b, c.execute('SELECT kind, at FROM alert_doc WHERE acpt=?', (a,)).fetchone()), ensure_ascii=False), now.strftime('%Y-%m-%d %H:%M'), a))
             n_ok += 1
             c.commit()
+        except (requests.ConnectionError, requests.Timeout) as e:      # 접속이 안 되면 남은 본문도 안 된다 — 하나에 30초씩 기다리지 않고 다음 실행에 맡긴다
+            print(f'alert_calc: 본문 받기 멈춤 {a} {type(e).__name__} — 남은 것은 다음 실행에')
+            return n_ok
         except Exception as e:
             print(f'alert_calc: 본문 실패 {a} {type(e).__name__}: {str(e)[:80]}')
         time.sleep(0.8)
@@ -152,6 +155,9 @@ def fetch_caution(c, now):
             c.execute('UPDATE alert_doc SET body=?, rule=?, fetched=? WHERE acpt=?', (b, json.dumps(parse_caution(b), ensure_ascii=False), now.strftime('%Y-%m-%d %H:%M'), a))
             c.commit()
             n += 1
+        except (requests.ConnectionError, requests.Timeout) as e:
+            print(f'alert_calc: 투자주의 본문 받기 멈춤 {a} {type(e).__name__} — 남은 것은 다음 실행에')
+            break
         except Exception as e:
             print(f'alert_calc: 투자주의 본문 실패 {a} {type(e).__name__}: {str(e)[:80]}')
         time.sleep(0.8)
@@ -723,15 +729,15 @@ def check(c):
     return {'since': lo, 'n': n, 'ok': ok, 'alt': alt, 'split': split, 'bad_n': len(bad), 'skip': skip, 'bad': bad[:20]}
 
 
-def keep_last(c):
-    """한국투자증권 접속이 안 될 때: 값이 빈 판정을 새로 만들지 않고 마지막으로 성공한 계산을 다시 쓴다(화면의 기준 시각도 그때 것)"""
+def keep_last(c, msg=''):
+    """한국투자증권 접속이 안 될 때: 값이 빈 판정을 새로 만들지 않고 마지막으로 성공한 계산을 다시 쓴다(화면의 기준 시각도 그때 것). msg 는 공시 받기 결과 — 같이 막혔으면 기록에 남긴다"""
     row = c.execute("SELECT v FROM kv WHERE k='alert_calc_last'").fetchone()
     if not row:
         print('alert_calc: 한국투자증권 접속 실패 — 남겨 둔 앞 계산이 없음')
         return 1
     built = json.loads(row[0])['built']
     (config.DATA / 'alert_calc.json').write_text(row[0], encoding='utf-8')
-    store.log(c, 'alert_calc', False, f'한국투자증권 접속 실패 — {built} 계산을 그대로 씀')
+    store.log(c, 'alert_calc', False, f'{msg}한국투자증권 접속 실패 — {built} 계산을 그대로 씀')
     c.commit()
     print(f'alert_calc: 한국투자증권 접속 실패 — {built} 계산을 그대로 씀')
     return 0
@@ -764,7 +770,7 @@ def main():
         if not m.kis_down():
             raise
     if m.kis_down():
-        return keep_last(c)
+        return keep_last(c, msg if '실패' in msg else '')
     text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     (config.DATA / 'alert_calc.json').write_text(text, encoding='utf-8')
     c.execute("INSERT OR REPLACE INTO kv VALUES ('alert_calc_last', ?)", (text,))
