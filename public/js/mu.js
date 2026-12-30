@@ -300,9 +300,12 @@ const MU = (() => {
       return `<div class="lv${old ? ' old' : ''}${lv.moved.has(r.k) ? ' tick' : ''}" title="${esc(r.name)} · 이 값의 시각 ${clock(r.t)} · 선은 오늘 흐름"><span class="nm">${esc(r.name)}</span><span class="ag">${age}</span><span class="pl"><b>${num(r.px, r.dec)}</b>${c}</span>${spark(r.s, 36, 16, 'var(--muted)')}</div>`;
     };
     const state = lv.err ? ` · <span class="down">지금은 못 받는 중(${esc(lv.err)}), 앞의 값이다</span>` : '';
+    const kr = D.rows.some(r => r.rt)                     // 한국투자증권에서 바로 받은 줄이 있으면(서버에 열쇠가 있을 때) 안내를 바꾼다
+      ? '코스피와 코스닥은 한국투자증권에서 바로, 닛케이와 항셍은 15분쯤 늦게 온다.'
+      : '한국과 아시아 지수는 15~20분쯤 늦게 온다.';
     el.innerHTML = `<h2>지금 시세 <span class="small muted">1분마다 · ${esc(D.src || '')} · ${clock(lv.got / 1000, true)} 받음${state}</span></h2>
       ${groups.map(([g, rows]) => `<div class="lv-row"><span class="lv-g">${esc(g)}</span><div class="lv-tiles">${rows.map(tile).join('')}</div></div>`).join('')}
-      <p class="note">값마다 늦는 정도가 다르다. 환율과 비트코인은 바로, 미국 선물과 원자재는 10분쯤, 한국과 아시아 지수는 15~20분쯤 늦게 온다. 칸마다 적힌 것이 그 값의 나이다. 변화는 전 거래일 종가 대비, 회색 선은 오늘 흐름이다.</p>`;
+      <p class="note">값마다 늦는 정도가 다르다. 환율과 비트코인은 바로, 미국 선물과 원자재는 10분쯤, ${kr} 칸마다 적힌 것이 그 값의 나이다. 변화는 전 거래일 종가 대비, 회색 선은 오늘 흐름이다.</p>`;
   }
   async function liveTick() {
     if (!liveUrl() || !document.getElementById(lv.id) || document.hidden || lv.busy) return;

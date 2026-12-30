@@ -183,6 +183,226 @@ class Http(unittest.TestCase):
         self.assertEqual(len({s[0] for s in server.SYMS}), len(server.SYMS))
 
 
+KEY, SECRET = 'app-key-for-test', 'app-secret-for-test'
+
+
+def jwt(exp):
+    import base64
+    body = base64.urlsafe_b64encode(json.dumps({'exp': exp}).encode()).decode().rstrip('=')
+    return f'h.{body}.sig'
+
+
+class FakeKis:
+    """한국투자증권 흉내. 부른 것을 적어 둔다"""
+
+    def __init__(self, clock):
+        self.clock, self.calls = clock, []
+        self.px = {'0001': ('5143.08', '-95.33', '5'), '1001': ('771.70', '9.90', '2')}
+        self.tok, self.token_ok, self.down, self.dead = jwt(T0 + 80000), True, False, set()
+
+    def __call__(self, method, path, headers=None, params=None, body=None):
+        self.calls.append((method, path, headers, params, body))
+        if self.down:
+            raise ConnectionError(f'max retries exceeded appkey={KEY}')
+        if path == '/oauth2/tokenP':
+            return {'access_token': self.tok, 'expires_in': 86400} if self.token_ok else {'error_description': '유효하지 않은 AppKey입니다.'}
+        if headers['authorization'].split(' ', 1)[1] in self.dead:
+            return {'rt_cd': '1', 'msg_cd': 'EGW00123', 'msg1': '기간이 만료된 token 입니다.'}
+        px, d, sign = self.px[params['FID_INPUT_ISCD']]
+        return {'rt_cd': '0', 'output': {'bstp_nmix_prpr': px, 'bstp_nmix_prdy_vrss': d, 'prdy_vrss_sign': sign}}
+
+    def count(self, path):
+        return sum(1 for c in self.calls if path in c[1])
+
+
+class KisQuote(unittest.TestCase):
+    """코스피와 코스닥을 한국투자증권에서 바로 받는 길"""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.http = FakeKis(self.clock)
+        self.kis = server.Kis(KEY, SECRET, self.http, self.clock)
+
+    def test_off_without_keys_and_calls_nothing(self):
+        kis = server.Kis('', '', self.http, self.clock)
+        self.assertEqual(kis.fetch(), {})
+        self.assertEqual((kis.state, self.http.calls), ('off', []))
+        self.assertEqual(server.Kis(KEY, '  ', self.http, self.clock).state, 'off')
+
+    def test_live_default_is_off_even_when_env_has_keys(self):
+        with mock.patch.dict('os.environ', {'KIS_APP_KEY': KEY, 'KIS_APP_SECRET': SECRET}):
+            self.assertFalse(server.Live(lambda s: (meta(), []), lambda s: DAILY, self.clock).kis.on)
+            self.assertTrue(server.Kis.from_env().on)
+
+    def test_price_and_previous_close(self):
+        out = self.kis.fetch()
+        self.assertEqual(self.kis.state, 'ok')
+        self.assertAlmostEqual(out['kospi'][0], 5143.08)
+        self.assertAlmostEqual(out['kospi'][1], 5238.41)       # 하락(5): 전일 종가는 지금 값보다 높다
+        self.assertAlmostEqual(out['kosdaq'][1], 761.80)       # 상승(2)
+        get = [c for c in self.http.calls if c[0] == 'GET'][0]
+        self.assertEqual(get[1], '/uapi/domestic-stock/v1/quotations/inquire-index-price')
+        self.assertEqual(get[2]['tr_id'], 'FHPUP02100000')
+        self.assertEqual(get[3], {'FID_COND_MRKT_DIV_CODE': 'U', 'FID_INPUT_ISCD': '0001'})
+
+    def test_sign_code_wins_over_the_sign_of_the_number(self):
+        self.http.px['0001'] = ('5143.08', '95.33', '5')       # 하락인데 숫자는 부호 없이 왔다
+        self.http.px['1001'] = ('771.70', '-9.90', '2')        # 상승인데 숫자에 - 가 붙었다
+        out = self.kis.fetch()
+        self.assertAlmostEqual(out['kospi'][1], 5238.41)
+        self.assertAlmostEqual(out['kosdaq'][1], 761.80)
+
+    def test_token_is_asked_once_and_reused(self):
+        for _ in range(5):
+            self.kis.fetch()
+            self.clock.t += 60
+        self.assertEqual(self.http.count('tokenP'), 1)
+        self.assertEqual(self.http.count('inquire-index-price'), 10)
+
+    def test_real_expiry_inside_the_token_is_used(self):
+        self.http.tok = jwt(self.clock.t + 3600)               # 답은 24시간이라는데 토큰은 한 시간 뒤 죽는다
+        self.kis.fetch()
+        self.clock.t += 3600 - 500
+        self.kis.fetch()
+        self.assertEqual(self.http.count('tokenP'), 2)
+
+    def test_failed_token_is_not_asked_again_within_a_minute(self):
+        self.http.token_ok = False
+        self.assertEqual(self.kis.fetch(), {})
+        self.assertEqual(self.kis.state, 'fail')
+        self.clock.t += 60
+        self.kis.fetch()
+        self.assertEqual(self.http.count('tokenP'), 1)
+        self.clock.t += 20
+        self.http.token_ok = True
+        self.assertEqual(len(self.kis.fetch()), 2)
+        self.assertEqual(self.http.count('tokenP'), 2)
+
+    def test_dead_token_is_replaced_within_the_same_fetch(self):
+        self.kis.fetch()
+        self.http.dead.add(self.http.tok)                      # 적힌 만료보다 먼저 죽었다
+        self.http.tok = jwt(T0 + 90000)
+        self.clock.t += 120
+        self.assertEqual(len(self.kis.fetch()), 2)
+        self.assertEqual(self.http.count('tokenP'), 2)
+
+    def test_fresh_token_rejected_too_rests_ten_minutes(self):
+        self.kis.fetch()
+        self.http.dead.add(self.http.tok)
+        self.clock.t += 120
+        self.assertEqual(self.kis.fetch(), {})                 # 다시 받은 것도 죽은 토큰이다
+        self.assertEqual(self.http.count('tokenP'), 2)
+        for _ in range(8):
+            self.clock.t += 60
+            self.kis.fetch()
+        self.assertEqual(self.http.count('tokenP'), 2)         # 8분 동안 다시 청하지 않는다
+        self.http.dead.clear()
+        self.clock.t += 180
+        self.assertEqual(len(self.kis.fetch()), 2)
+        self.assertEqual(self.http.count('tokenP'), 3)
+
+    def test_connection_failure_rests_five_minutes(self):
+        self.http.down = True
+        self.assertEqual(self.kis.fetch(), {})
+        n = len(self.http.calls)                               # 토큰 한 번에서 멈췄다 — 두 번째 지수는 부르지 않는다
+        self.assertEqual(n, 1)
+        self.clock.t += 120
+        self.kis.fetch()
+        self.assertEqual(len(self.http.calls), n)
+        self.http.down = False
+        self.clock.t += 200
+        self.assertEqual(len(self.kis.fetch()), 2)
+
+    def test_stamp_is_when_the_value_was_seen_to_change(self):
+        t0 = self.clock.t
+        self.assertEqual(self.kis.stamp('kospi', 5143.08, t0 - 1200), t0)        # 장중 첫 값은 지금
+        self.clock.t += 60
+        self.assertEqual(self.kis.stamp('kospi', 5143.08, t0 - 1140), t0)        # 안 바뀌면 그대로(공휴일이면 나이가 늘어난다)
+        self.clock.t += 60
+        self.assertEqual(self.kis.stamp('kospi', 5144.0, t0 - 1080), t0 + 120)
+
+    def test_first_value_outside_session_takes_yahoo_time(self):
+        self.clock.t = T0 + 8 * 3600                                             # 서울 20:57
+        self.assertFalse(server.in_session(self.clock.t))
+        self.assertEqual(self.kis.stamp('kospi', 5143.08, T0 + 9500), T0 + 9500)
+        self.assertTrue(server.in_session(T0 + 600))
+        self.assertFalse(server.in_session(T0 + 600 + 3 * 86400))                # 토요일
+
+
+class KisInLive(unittest.TestCase):
+    """야후 줄 위에 한국투자증권 줄을 덮는다"""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.http = FakeKis(self.clock)
+        self.yahoo = mock.Mock(side_effect=lambda sym: (meta(px=5100.0, t=T0 - 600, tz='Asia/Seoul'), [5090.0, 5100.0]))
+        self.live = server.Live(self.yahoo, lambda sym: DAILY, self.clock, server.Kis(KEY, SECRET, self.http, self.clock))
+
+    def rows(self):
+        self.clock.t += 60
+        snap = self.live.snapshot()
+        return snap, {r['k']: r for r in snap['rows']}
+
+    def test_korean_rows_come_from_kis(self):
+        snap, r = self.rows()
+        self.assertEqual((snap['kis'], snap['src']), ('ok', '야후, 한국투자증권'))
+        self.assertEqual((r['kospi']['px'], r['kospi']['chg'], r['kospi']['rt']), (5143.08, -1.82, True))
+        self.assertEqual((r['kosdaq']['px'], r['kosdaq']['chg']), (771.7, 1.3))
+        self.assertEqual(r['kospi']['t'], self.clock.t)                          # 바로 받은 값이라 나이가 0
+        self.assertEqual(r['kospi']['s'], [5090.0, 5100.0, 5143.08])             # 오늘 흐름 끝에 지금 값
+        self.assertNotIn('rt', r['nikkei'])
+        self.assertEqual(len(snap['rows']), len(server.SYMS))
+
+    def test_without_keys_yahoo_rows_are_unchanged(self):
+        live = server.Live(self.yahoo, lambda sym: DAILY, self.clock)
+        snap = live.snapshot()
+        r = {x['k']: x for x in snap['rows']}
+        self.assertEqual((snap['kis'], snap['src']), ('off', '야후'))
+        self.assertEqual(r['kospi']['px'], 5100.0)
+        self.assertNotIn('rt', r['kospi'])
+
+    def test_kis_failure_keeps_the_last_live_value_not_older_yahoo(self):
+        _, a = self.rows()
+        self.http.down = True
+        snap, b = self.rows()
+        self.assertEqual(snap['kis'], 'fail')
+        self.assertEqual((b['kospi']['px'], b['kospi']['t']), (a['kospi']['px'], a['kospi']['t']))
+        self.assertEqual(snap['fail'], [])                                        # 줄은 있으니 빠진 것으로 세지 않는다
+
+    def test_yahoo_takes_over_once_it_is_newer(self):
+        _, a = self.rows()
+        self.http.down = True
+        self.yahoo.side_effect = lambda sym: (meta(px=5150.0, t=a['kospi']['t'] + 30, tz='Asia/Seoul'), [5150.0])
+        _, b = self.rows()
+        self.assertEqual(b['kospi']['px'], 5150.0)
+        self.assertNotIn('rt', b['kospi'])
+
+    def test_kis_fills_in_when_yahoo_fails(self):
+        self.yahoo.side_effect = ConnectionError('yahoo down')
+        snap, r = self.rows()
+        self.assertEqual(set(r), {'kospi', 'kosdaq'})
+        self.assertEqual(r['kospi']['s'], [5143.08])
+        self.assertNotIn('kospi', snap['fail'])
+        self.assertIn('es', snap['fail'])
+
+    def test_keys_and_token_never_leave(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            snap, _ = self.rows()
+            self.http.down = True
+            snap2, _ = self.rows()
+            self.http.down, self.http.token_ok = False, False
+            self.live.kis.tok = None
+            self.clock.t += 400
+            snap3, _ = self.rows()
+        text = json.dumps([snap, snap2, snap3], ensure_ascii=False) + out.getvalue()
+        self.assertIn('한국투자증권', out.getvalue())                             # 까닭은 기록에 남는다
+        for secret in (KEY, SECRET, self.http.tok):
+            self.assertNotIn(secret, text)
+
+
 class Screen(unittest.TestCase):
     """화면이 부르는 주소와 칸이 맞물려 있는지"""
     ROOT = Path(__file__).resolve().parents[1]
