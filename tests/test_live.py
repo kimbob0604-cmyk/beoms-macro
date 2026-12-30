@@ -183,5 +183,19 @@ class Http(unittest.TestCase):
         self.assertEqual(len({s[0] for s in server.SYMS}), len(server.SYMS))
 
 
+class Screen(unittest.TestCase):
+    """화면이 부르는 주소와 칸이 맞물려 있는지"""
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_today_page_calls_the_service(self):
+        mu = (self.ROOT / 'public/js/mu.js').read_text(encoding='utf-8')
+        self.assertRegex(mu, r"LIVE_URL = 'https://[a-z0-9-]+\.onrender\.com/live\.json'")
+        self.assertIn('id="live"', (self.ROOT / 'public/index.html').read_text(encoding='utf-8'))
+        self.assertIn("MU.live('live')", (self.ROOT / 'public/js/today.js').read_text(encoding='utf-8'))
+
+    def test_deployed_origin_is_allowed(self):
+        self.assertTrue(server.allowed('https://kimbob0604-cmyk.github.io'))
+
+
 if __name__ == '__main__':
     unittest.main()

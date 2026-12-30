@@ -9,6 +9,9 @@ MU.page(async () => {
   // 늦은 지표 (수집 실패는 모든 화면 공통인 머리의 상태 표시·경고 띠가 알린다)
   document.getElementById('stale').innerHTML = S.stale.length ? `<div class="alert quiet">갱신이 늦은 지표 ${S.stale.length}개: ${S.stale.slice(0, 6).map(s => `${esc(s.name)} ${esc(s.asof)}`).join(', ')}${S.stale.length > 6 ? ' …' : ''}</div>` : '';
 
+  // 분 단위 시세(P7): 30분 박자와 따로, 1분마다 스스로 바뀐다. 못 받아도 아래 칸은 그대로 나온다
+  MU.live('live');
+
   // 브리핑: 세 층 알림의 L2 글(brief.py)을 첫 화면에 그대로 싣는다. 없으면 칸을 숨긴다(다른 칸은 그대로 나온다)
   MU.get('brief.json', { quiet: true }).then(B => {
     const lines = String(B?.preview?.l2 || '').split('\n').filter(x => x.trim() && !/화면에서 보기/.test(x));

@@ -257,16 +257,81 @@ const MU = (() => {
       <p class="note">${evNote(`${target} 평균 수익률`)}</p>`;
   }
 
-  function spark(vals, w = 84, h = 22) {
+  function spark(vals, w = 84, h = 22, color) {
     const v = (vals || []).filter(x => x != null);
     if (v.length < 2) return '';
     const lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1;
     const pts = v.map((x, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(h - 2 - (x - lo) / sp * (h - 4)).toFixed(1)}`).join(' ');
-    const col = v[v.length - 1] >= v[0] ? 'var(--up)' : 'var(--down)';
+    const col = color || (v[v.length - 1] >= v[0] ? 'var(--up)' : 'var(--down)');
     return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"/></svg>`;
   }
   const pos = p => p == null ? '' : `<span class="pos" title="52주 위치 ${p}%"><i style="left:${p}%"></i></span>`;
+
+  // 분 단위 시세 (계획의 P7): Render 의 작은 서비스(live/server.py)가 요청이 올 때 야후에서 받아 준다. 60초마다 묻고, 가려진 탭에서는 쉰다.
+  // 30분 박자의 데이터와 따로 돈다 — 못 받아도 머리의 상태 표시(주의, 오류)에 올리지 않고 이 칸에만 적는다. 공개 가격뿐이라 잠겨 있지 않다.
+  // 무료 서버는 15분 동안 아무도 안 보면 잠들어, 처음 여는 화면은 1분쯤 기다린다(LIVE_WAIT). 시험할 때는 localStorage 'live-url' 로 주소를 바꾼다.
+  const LIVE_URL = 'https://beoms-macro-live.onrender.com/live.json', LIVE_MS = 60000, LIVE_WAIT = 100000, LIVE_OLD = 45 * 60;
+  const lv = { id: '', timer: 0, data: null, got: 0, px: {}, moved: new Set(), busy: false, err: '', tries: 0 };
+  const liveUrl = () => { try { return localStorage.getItem('live-url') || LIVE_URL; } catch (e) { return LIVE_URL; } };
+  const clock = (t, sec) => new Date(t * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), hour12: false });
+  // 값의 나이: 2분 안은 '방금', 45분 안은 '몇 분 전', 그보다 오래면 장이 닫힌 것으로 보고 그 값의 시각을 적는다
+  const liveAge = (t, now) => {
+    const a = now - t;
+    if (a < 120) return ['방금', false];
+    if (a < LIVE_OLD) return [`${Math.round(a / 60)}분 전`, false];
+    const d = new Date(t * 1000), same = d.toDateString() === new Date(now * 1000).toDateString();
+    return [`${same ? '' : `${d.getMonth() + 1}/${d.getDate()} `}${clock(t)} 값`, true];
+  };
+  function liveDraw() {
+    const el = document.getElementById(lv.id);
+    if (!el) return;
+    el.hidden = false;
+    const D = lv.data;
+    if (!D) {
+      el.innerHTML = `<h2>지금 시세 <span class="small muted">${lv.tries >= 2 ? `시세를 받지 못했다(${esc(lv.err)}). 1분 뒤 다시 받는다. 아래 칸은 30분 박자 그대로다` : '시세 서버를 깨우는 중이다. 무료 서버라 처음에는 1분쯤 걸린다'}</span></h2>`;
+      return;
+    }
+    const now = Date.now() / 1000, groups = [];
+    for (const r of D.rows) { let g = groups.find(x => x[0] === r.grp); if (!g) groups.push(g = [r.grp, []]); g[1].push(r); }
+    const tile = r => {
+      const [age, old] = liveAge(r.t, now);
+      const v = r.chg || 0;      // -0 은 0 으로
+      const c = r.chg == null ? '<span class="muted">–</span>' : `<span class="${sgn(v)}">${v > 0 ? '+' : ''}${num(v, r.diff ? 1 : 2)}${r.diff ? 'bp' : '%'}</span>`;
+      return `<div class="lv${old ? ' old' : ''}${lv.moved.has(r.k) ? ' tick' : ''}" title="${esc(r.name)} · 이 값의 시각 ${clock(r.t)} · 선은 오늘 흐름"><span class="nm">${esc(r.name)}</span><span class="ag">${age}</span><span class="pl"><b>${num(r.px, r.dec)}</b>${c}</span>${spark(r.s, 36, 16, 'var(--muted)')}</div>`;
+    };
+    const state = lv.err ? ` · <span class="down">지금은 못 받는 중(${esc(lv.err)}), 앞의 값이다</span>` : '';
+    el.innerHTML = `<h2>지금 시세 <span class="small muted">1분마다 · ${esc(D.src || '')} · ${clock(lv.got / 1000, true)} 받음${state}</span></h2>
+      ${groups.map(([g, rows]) => `<div class="lv-row"><span class="lv-g">${esc(g)}</span><div class="lv-tiles">${rows.map(tile).join('')}</div></div>`).join('')}
+      <p class="note">값마다 늦는 정도가 다르다. 환율과 비트코인은 바로, 미국 선물과 원자재는 10분쯤, 한국과 아시아 지수는 15~20분쯤 늦게 온다. 칸마다 적힌 것이 그 값의 나이다. 변화는 전 거래일 종가 대비, 회색 선은 오늘 흐름이다.</p>`;
+  }
+  async function liveTick() {
+    if (!liveUrl() || !document.getElementById(lv.id) || document.hidden || lv.busy) return;
+    lv.busy = true;
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), LIVE_WAIT);
+    try {
+      const r = await fetch(liveUrl(), { signal: ac.signal, cache: 'no-store' });
+      if (!r.ok) throw new Error(`응답 ${r.status}`);
+      const d = await r.json();
+      lv.moved = new Set(d.rows.filter(x => lv.px[x.k] != null && lv.px[x.k] !== x.px).map(x => x.k));
+      for (const x of d.rows) lv.px[x.k] = x.px;
+      lv.data = d; lv.got = Date.now(); lv.err = ''; lv.tries = 0;
+    } catch (e) {
+      lv.tries++; lv.moved = new Set();
+      lv.err = e.name === 'AbortError' ? '응답 없음' : e.name === 'TypeError' ? '접속 안 됨' : (e.message || e.name);
+    } finally { clearTimeout(to); lv.busy = false; liveDraw(); }
+  }
+  // 화면 함수가 다시 불려도(다시 받기, 새 빌드) 시계는 하나만 돌고, 방금 받은 값이 있으면 다시 묻지 않는다
+  function live(id) {
+    lv.id = id;
+    if (!liveUrl()) return;
+    liveDraw();
+    if (!lv.timer) {
+      lv.timer = setInterval(liveTick, LIVE_MS);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lv.got > LIVE_MS - 5000) liveTick(); });
+    }
+    if (Date.now() - lv.got > LIVE_MS - 5000) liveTick();
+  }
   // 받기 실패는 get 이 이미 적어 둔다. 그 밖(그리다 멈춤)은 여기서 상태 표시·띠에 올린다
   const fail = e => { console.error(e); if (!e.shown) failed.set('화면', `화면을 그리다 멈췄다: ${e.message}`); paint(); };
-  return { md, page, shell, built, auto, surf, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
+  return { md, page, shell, built, auto, surf, live, get, num, chg, sgn, use, asof, days, spark, pos, esc, fail, pm, gauge, parts, evidence, evCell, evNote, zbar };
 })();
